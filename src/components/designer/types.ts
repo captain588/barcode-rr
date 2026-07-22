@@ -84,6 +84,7 @@ export function defaultForType(type: ObjectType): {
           textPosition: "bottom",
           quietZone: 2,
           barWidth: 2,
+          orientation: 0,
         } satisfies BarcodeProps,
       };
     case "qr":
