@@ -110,14 +110,25 @@ type PrintJob = {
   message?: string;
 };
 
-const LABEL_SHEETS = [
-  { id: "A4-24", label: "A4 — 24 Labels (70 × 37 mm)" },
-  { id: "A4-48", label: "A4 — 48 Labels (45.7 × 21.2 mm)" },
-  { id: "A4-65", label: "A4 — 65 Labels (38.1 × 21.2 mm)" },
-  { id: "THERMAL-58", label: "Thermal Roll — 58 mm" },
-  { id: "THERMAL-100", label: "Thermal Roll — 100 mm" },
-  { id: "CUSTOM", label: "Custom Sheet" },
-];
+type SheetRow = {
+  id: string;
+  sheet_name: string;
+  paper_size: string;
+  paper_width_mm: number;
+  paper_height_mm: number;
+  rows: number;
+  columns: number;
+  label_width_mm: number;
+  label_height_mm: number;
+  h_gap_mm: number;
+  v_gap_mm: number;
+  left_margin_mm: number;
+  top_margin_mm: number;
+  dpi: number;
+  status: string;
+};
+
+const TOL = 0.02; // mm
 
 // ---------------- Component ----------------
 function PrintWorkspace() {
