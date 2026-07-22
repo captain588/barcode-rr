@@ -270,7 +270,13 @@ export function Ribbon({
                 <DropdownMenuCheckboxItem checked={menu.showStatusBar} onCheckedChange={menu.onToggleStatusBar}>
                   Status Bar
                 </DropdownMenuCheckboxItem>
-              </>
+                <DropdownMenuSeparator />
+                <DropdownMenuCheckboxItem
+                  checked={alignToCanvas}
+                  onCheckedChange={(v) => onToggleAlignToCanvas?.(!!v)}
+                >
+                  Align relative to Canvas
+                </DropdownMenuCheckboxItem>
             )}
           </MenuTab>
           <MenuTab label="Insert">
