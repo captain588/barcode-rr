@@ -42,9 +42,16 @@ import { cn } from "@/lib/utils";
 import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
 import { PdfPreviewDialog, type PdfPreviewInfo } from "@/components/print/PdfPreviewDialog";
 import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
+import {
+  PrinterManagerDialog,
+  type PrinterRow,
+} from "@/components/print/PrinterManagerDialog";
+import { CalibrationWizard } from "@/components/print/CalibrationWizard";
+import { Checkbox } from "@/components/ui/checkbox";
 
 import type { DesignObject } from "@/components/designer/types";
 import { useProductBinding, type BoundProduct } from "@/components/designer/productBinding";
+
 
 export const Route = createFileRoute("/_authenticated/print")({
   component: PrintWorkspace,
@@ -164,6 +171,40 @@ function PrintWorkspace() {
     outputCalls: number;
     reused: boolean;
   } | null>(null);
+
+  // Printer + print-settings state
+  const [printerMgrOpen, setPrinterMgrOpen] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);
+  const [calPrinter, setCalPrinter] = useState<PrinterRow | null>(null);
+  const [selectedPrinterId, setSelectedPrinterId] = useState<string | null>(null);
+  const [printMode, setPrintMode] = useState<"actual" | "fit">("actual");
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [orientationPref, setOrientationPref] = useState<"auto" | "portrait" | "landscape">("auto");
+  const [collate, setCollate] = useState(true);
+  const [settingsCopies, setSettingsCopies] = useState(1);
+
+  const printersQ = useQuery({
+    queryKey: ["printers"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("printers")
+        .select("*")
+        .order("is_default", { ascending: false })
+        .order("name");
+      if (error) throw error;
+      return (data ?? []) as PrinterRow[];
+    },
+  });
+
+  const activePrinter = useMemo<PrinterRow | null>(() => {
+    const list = printersQ.data ?? [];
+    if (list.length === 0) return null;
+    if (selectedPrinterId) {
+      return list.find((p) => p.id === selectedPrinterId) ?? null;
+    }
+    return list.find((p) => p.is_default) ?? list[0] ?? null;
+  }, [printersQ.data, selectedPrinterId]);
+
 
   // Product list
   const productsQ = useQuery({
@@ -342,8 +383,14 @@ function PrintWorkspace() {
       th > Number(activeSheet.label_height_mm) + TOL
     )
       return { ok: false, message: "Template does not fit the label sheet." };
+    if (!activePrinter) return { ok: false, message: "No printer selected. Open Printer Manager." };
+    if (activePrinter.status !== "online")
+      return { ok: false, message: `Printer "${activePrinter.name}" is offline.` };
+    if (!activePrinter.calibrated)
+      return { ok: false, message: `Printer "${activePrinter.name}" is not calibrated. Run the Calibration Wizard.` };
     return { ok: true as const, message: "Ready to print." };
-  }, [selected, profileQ.data, activeTemplate, activeSheet, totalLabels]);
+  }, [selected, profileQ.data, activeTemplate, activeSheet, totalLabels, activePrinter]);
+
 
   async function handlePrint() {
     if (!validation.ok || !selected || !activeTemplate || !activeSheet) {
@@ -423,7 +470,22 @@ function PrintWorkspace() {
         product: bound,
         productName: selected.model_name,
         totalLabels,
+        calibration: activePrinter
+          ? {
+              hOffsetMm: Number(activePrinter.h_offset_mm) || 0,
+              vOffsetMm: Number(activePrinter.v_offset_mm) || 0,
+              scale: Number(activePrinter.scale) || 1,
+            }
+          : undefined,
+        settings: {
+          copies: settingsCopies,
+          autoRotate,
+          orientation: orientationPref,
+          fitPage: printMode === "fit",
+          collate,
+        },
       });
+
       // IMPORTANT: jsPDF's `output()` is NOT idempotent — each call mutates
       // internal xref/offset state, corrupting subsequent invocations. Produce
       // the Blob exactly ONCE and reuse it for preview, download, and print.
@@ -452,16 +514,18 @@ function PrintWorkspace() {
         .toISOString()
         .replace(/[:.]/g, "-")}.pdf`;
 
+      const totalWithCopies = totalLabels * Math.max(1, settingsCopies);
       const barcodeCount =
-        objects.filter((o) => o.type === "barcode" || o.type === "qr").length * totalLabels;
+        objects.filter((o) => o.type === "barcode" || o.type === "qr").length * totalWithCopies;
       const perPage = activeSheet.rows * activeSheet.columns;
-      const pageCount = Math.max(1, Math.ceil(totalLabels / perPage));
+      const pageCount = Math.max(1, Math.ceil(totalWithCopies / perPage));
+
 
       setPdfBlob(blob);
       setPdfFileName(fileName);
       setPdfDebug({
         renderMs,
-        objectCount: objects.length * totalLabels,
+        objectCount: objects.length * totalWithCopies,
         barcodeCount,
         pageCount,
         byteSize: blob.size,
@@ -698,7 +762,120 @@ function PrintWorkspace() {
             </div>
           </div>
 
-          {/* Profile warning */}
+          {/* Printer */}
+          <div className="p-3 border-t space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold uppercase text-slate-500">Printer</div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-6 text-[10px]"
+                onClick={() => setPrinterMgrOpen(true)}
+              >
+                Manage
+              </Button>
+            </div>
+            {(printersQ.data?.length ?? 0) === 0 ? (
+              <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+                No printers registered.{" "}
+                <button className="underline" onClick={() => setPrinterMgrOpen(true)}>
+                  Add one
+                </button>{" "}
+                to enable printing.
+              </div>
+            ) : (
+              <>
+                <Select
+                  value={activePrinter?.id ?? ""}
+                  onValueChange={(v) => setSelectedPrinterId(v)}
+                >
+                  <SelectTrigger className="h-8"><SelectValue placeholder="Select printer" /></SelectTrigger>
+                  <SelectContent>
+                    {printersQ.data!.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                        {p.is_default ? " · Default" : ""}
+                        {" · "}
+                        {p.status}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {activePrinter && (
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>
+                      {activePrinter.calibrated
+                        ? `Calibrated · H ${Number(activePrinter.h_offset_mm).toFixed(2)} V ${Number(activePrinter.v_offset_mm).toFixed(2)} ×${Number(activePrinter.scale).toFixed(3)}`
+                        : "Not calibrated"}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 text-[10px]"
+                      onClick={() => {
+                        setCalPrinter(activePrinter);
+                        setCalOpen(true);
+                      }}
+                    >
+                      Calibrate
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Print Settings */}
+          <div className="p-3 border-t space-y-2">
+            <div className="text-[11px] font-semibold uppercase text-slate-500">Print Settings</div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Mode</Label>
+                <Select value={printMode} onValueChange={(v) => setPrintMode(v as "actual" | "fit")}>
+                  <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="actual">Actual Size (100%)</SelectItem>
+                    <SelectItem value="fit">Fit to Page</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Orientation</Label>
+                <Select value={orientationPref} onValueChange={(v) => setOrientationPref(v as "auto" | "portrait" | "landscape")}>
+                  <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto</SelectItem>
+                    <SelectItem value="portrait">Portrait</SelectItem>
+                    <SelectItem value="landscape">Landscape</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Copies (whole doc)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={settingsCopies}
+                  onChange={(e) => setSettingsCopies(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="h-8"
+                />
+              </div>
+              <div className="flex items-end gap-3 pb-1">
+                <label className="flex items-center gap-1.5 text-[11px]">
+                  <Checkbox checked={autoRotate} onCheckedChange={(v) => setAutoRotate(!!v)} />
+                  Auto rotate
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px]">
+                  <Checkbox checked={collate} onCheckedChange={(v) => setCollate(!!v)} />
+                  Collate
+                </label>
+              </div>
+            </div>
+          </div>
+
+
           {selected && !profileQ.isLoading && !profileQ.data && (
             <div className="mx-3 mb-3 p-2.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
               <div className="font-medium flex items-center gap-1.5">
@@ -814,6 +991,25 @@ function PrintWorkspace() {
         fileName={pdfFileName}
         error={pdfError}
         debug={pdfDebug}
+      />
+
+      {/* Printer Manager (Build 06A) */}
+      <PrinterManagerDialog
+        open={printerMgrOpen}
+        onOpenChange={setPrinterMgrOpen}
+        onCalibrate={(p) => {
+          setCalPrinter(p);
+          setPrinterMgrOpen(false);
+          setCalOpen(true);
+        }}
+      />
+
+      {/* Calibration Wizard (Build 06A) */}
+      <CalibrationWizard
+        open={calOpen}
+        onOpenChange={setCalOpen}
+        printer={calPrinter}
+        sheet={activeSheet ?? null}
       />
     </div>
   );

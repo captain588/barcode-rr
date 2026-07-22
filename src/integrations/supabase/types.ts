@@ -236,6 +236,63 @@ export type Database = {
           },
         ]
       }
+      printers: {
+        Row: {
+          calibrated: boolean
+          calibrated_at: string | null
+          copies: number
+          created_at: string
+          h_offset_mm: number
+          id: string
+          is_default: boolean
+          name: string
+          paper_size: string | null
+          paper_source: string | null
+          quality: string
+          scale: number
+          status: string
+          updated_at: string
+          user_id: string
+          v_offset_mm: number
+        }
+        Insert: {
+          calibrated?: boolean
+          calibrated_at?: string | null
+          copies?: number
+          created_at?: string
+          h_offset_mm?: number
+          id?: string
+          is_default?: boolean
+          name: string
+          paper_size?: string | null
+          paper_source?: string | null
+          quality?: string
+          scale?: number
+          status?: string
+          updated_at?: string
+          user_id: string
+          v_offset_mm?: number
+        }
+        Update: {
+          calibrated?: boolean
+          calibrated_at?: string | null
+          copies?: number
+          created_at?: string
+          h_offset_mm?: number
+          id?: string
+          is_default?: boolean
+          name?: string
+          paper_size?: string | null
+          paper_source?: string | null
+          quality?: string
+          scale?: number
+          status?: string
+          updated_at?: string
+          user_id?: string
+          v_offset_mm?: number
+        }
+        Relationships: []
+      }
       products: {
         Row: {
           barcode: string
