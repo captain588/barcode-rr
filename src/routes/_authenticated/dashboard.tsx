@@ -122,7 +122,7 @@ function DashboardPage() {
               icon={PenTool}
               label="Open Designer"
               hint="Design label templates"
-              onClick={() => notAvailable("Open Designer", "Build 03")}
+              onClick={() => navigate({ to: "/templates" })}
             />
             <QuickAction
               icon={Printer}
