@@ -524,6 +524,13 @@ function DesignerPage() {
       showStatusBar, onToggleStatusBar: setShowStatusBar,
       onInsert: insertAtCenter,
       onInsertDynamic: insertDynamic,
+      onSelectProduct: () => setProductDialogOpen(true),
+      onRefreshProduct: refreshProduct,
+      onClearProduct: () => { applyProduct(null); toast("Product cleared"); },
+      onManageFields: () => navigate({ to: "/products" }),
+      activeProductLabel: activeProduct
+        ? `${activeProduct.product_code} · ${activeProduct.model_name}`
+        : null,
       onBringForward: () => store.getState().bringForward(),
       onSendBackward: () => store.getState().sendBackward(),
       onBringToFront: () => store.getState().bringToFront(),
@@ -537,6 +544,7 @@ function DesignerPage() {
       recent, templateId, findObject, replaceDynamic, zoomToFit, insertAtCenter, insertDynamic,
       lockToggle, hideToggle, store,
       showRulers, showGuides, showProperties, showLayers, showStatusBar,
+      activeProduct, refreshProduct, applyProduct,
     ],
   );
 
