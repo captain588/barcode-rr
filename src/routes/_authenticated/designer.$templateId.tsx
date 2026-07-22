@@ -720,6 +720,17 @@ function DesignerPage() {
           onSelect={(p) => applyProduct(p)}
         />
       )}
+
+      {userId && (
+        <TemplateFormDialog
+          open={propsOpen}
+          onOpenChange={setPropsOpen}
+          mode="edit"
+          userId={userId}
+          initial={t as TemplateRow}
+          onSaved={() => { setPropsOpen(false); templateQ.refetch(); }}
+        />
+      )}
     </div>
   );
 }
@@ -773,9 +784,6 @@ function ProductHeaderBar({
           Clear
         </button>
       </div>
-    </div>
-  );
-}
     </div>
   );
 }
