@@ -620,9 +620,9 @@ function PrintWorkspace() {
       </div>
 
       {/* Main Layout */}
-      <div className="flex-1 min-h-0 grid grid-cols-[minmax(320px,30%)_1fr_minmax(260px,22%)]">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(320px,30%)_1fr_minmax(260px,22%)]">
         {/* LEFT PANEL */}
-        <aside className="border-r bg-white flex flex-col min-h-0 overflow-hidden">
+        <aside className="border-r bg-white flex flex-col lg:min-h-0 lg:overflow-y-auto">
           {/* Product search & list */}
           <div className="p-3 border-b space-y-2">
             <div className="text-[11px] font-semibold uppercase text-slate-500">
@@ -897,7 +897,7 @@ function PrintWorkspace() {
         </aside>
 
         {/* CENTER PANEL — Preview */}
-        <section className="bg-slate-100 min-h-0 overflow-auto flex items-center justify-center p-6">
+        <section className="bg-slate-100 lg:min-h-0 lg:overflow-auto flex items-center justify-center p-6 min-h-[400px]">
           {!selected ? (
             <EmptyState
               icon={Package}
@@ -925,7 +925,7 @@ function PrintWorkspace() {
         </section>
 
         {/* RIGHT PANEL — Print Queue */}
-        <aside className="border-l bg-white flex flex-col min-h-0">
+        <aside className="border-l bg-white flex flex-col lg:min-h-0">
           <div className="p-3 border-b flex items-center justify-between">
             <div>
               <div className="text-[11px] font-semibold uppercase text-slate-500">Print Queue</div>
