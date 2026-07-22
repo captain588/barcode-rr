@@ -283,23 +283,15 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     const s = get();
     if (!s.clipboard?.length) return;
     get().commit();
-    // remap group ids so pasted group is distinct
     const groupMap = new Map<string, string>();
-    const newObjs = s.clipboard.map((o, i) => {
-      let gid: string | null = o.groupId ?? null;
-      if (gid) {
-        if (!groupMap.has(gid)) groupMap.set(gid, crypto.randomUUID());
-        gid = groupMap.get(gid)!;
-      }
-      return {
-        ...clone(o),
-        id: crypto.randomUUID(),
-        x: Math.min(s.canvasW - o.w, o.x + 2),
-        y: Math.min(s.canvasH - o.h, o.y + 2),
-        layer: s.objects.length + i,
-        groupId: gid,
-      };
-    });
+    const newObjs = s.clipboard.map((o, i) => ({
+      ...clone(o),
+      id: crypto.randomUUID(),
+      x: Math.min(s.canvasW - o.w, o.x + 2),
+      y: Math.min(s.canvasH - o.h, o.y + 2),
+      layer: s.objects.length + i,
+      groupId: remapGroupPath(o.groupId, groupMap),
+    }));
     set({
       objects: [...s.objects, ...newObjs],
       selectedIds: newObjs.map((o) => o.id),
@@ -312,21 +304,14 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     get().commit();
     const items = s.objects.filter((o) => s.selectedIds.includes(o.id));
     const groupMap = new Map<string, string>();
-    const dupes = items.map((o, i) => {
-      let gid: string | null = o.groupId ?? null;
-      if (gid) {
-        if (!groupMap.has(gid)) groupMap.set(gid, crypto.randomUUID());
-        gid = groupMap.get(gid)!;
-      }
-      return {
-        ...clone(o),
-        id: crypto.randomUUID(),
-        x: Math.min(s.canvasW - o.w, o.x + 2),
-        y: Math.min(s.canvasH - o.h, o.y + 2),
-        layer: s.objects.length + i,
-        groupId: gid,
-      };
-    });
+    const dupes = items.map((o, i) => ({
+      ...clone(o),
+      id: crypto.randomUUID(),
+      x: Math.min(s.canvasW - o.w, o.x + 2),
+      y: Math.min(s.canvasH - o.h, o.y + 2),
+      layer: s.objects.length + i,
+      groupId: remapGroupPath(o.groupId, groupMap),
+    }));
     set({
       objects: [...s.objects, ...dupes],
       selectedIds: dupes.map((o) => o.id),
