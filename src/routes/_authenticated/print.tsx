@@ -992,6 +992,25 @@ function PrintWorkspace() {
         error={pdfError}
         debug={pdfDebug}
       />
+
+      {/* Printer Manager (Build 06A) */}
+      <PrinterManagerDialog
+        open={printerMgrOpen}
+        onOpenChange={setPrinterMgrOpen}
+        onCalibrate={(p) => {
+          setCalPrinter(p);
+          setPrinterMgrOpen(false);
+          setCalOpen(true);
+        }}
+      />
+
+      {/* Calibration Wizard (Build 06A) */}
+      <CalibrationWizard
+        open={calOpen}
+        onOpenChange={setCalOpen}
+        printer={calPrinter}
+        sheet={activeSheet ?? null}
+      />
     </div>
   );
 
