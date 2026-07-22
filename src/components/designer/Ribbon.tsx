@@ -312,6 +312,25 @@ export function Ribbon({
               </>
             )}
           </MenuTab>
+          <MenuTab label="Data">
+            {menu && (
+              <>
+                <DropdownMenuItem onClick={menu.onSelectProduct}>Select Product…</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onRefreshProduct} disabled={!menu.activeProductLabel}>
+                  Refresh Product Data
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onClearProduct} disabled={!menu.activeProductLabel}>
+                  Clear Product
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={menu.onManageFields}>Manage Dynamic Fields</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled className="text-[11px] text-muted-foreground">
+                  {menu.activeProductLabel ? `Active: ${menu.activeProductLabel}` : "No product selected"}
+                </DropdownMenuItem>
+              </>
+            )}
+          </MenuTab>
           <MenuTab label="Arrange">
             {menu && (
               <>
