@@ -70,6 +70,21 @@ type Actions = {
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 const HISTORY_LIMIT = 100;
 
+function outerGroup(gid: string | null | undefined): string | null {
+  if (!gid) return null;
+  return gid.split("/")[0] || null;
+}
+
+function remapGroupPath(gid: string | null | undefined, map: Map<string, string>): string | null {
+  if (!gid) return null;
+  const segs = gid.split("/").filter(Boolean);
+  const next = segs.map((seg) => {
+    if (!map.has(seg)) map.set(seg, crypto.randomUUID());
+    return map.get(seg)!;
+  });
+  return next.join("/") || null;
+}
+
 function reorder(objs: DesignObject[]): DesignObject[] {
   return [...objs]
     .sort((a, b) => a.layer - b.layer)
