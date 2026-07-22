@@ -91,7 +91,7 @@ export function PropertyPanel() {
             </div>
           </Section>
 
-          {obj.type === "barcode" && <BarcodeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} onRot={(r) => { commit(); updateObject(obj.id, { rotation: r }); }} />}
+          {obj.type === "barcode" && <BarcodeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
           {obj.type === "qr" && <QrSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
           {(obj.type === "text" || obj.type === "dynamic") && <TextSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
           {(obj.type === "rect" || obj.type === "circle" || obj.type === "line") && <ShapeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
@@ -137,9 +137,9 @@ function NumField({
   );
 }
 
-function BarcodeSection({ obj, onChange, onRot }: { obj: DesignObject; onChange: (p: Partial<BarcodeProps>) => void; onRot: (deg: number) => void }) {
+function BarcodeSection({ obj, onChange }: { obj: DesignObject; onChange: (p: Partial<BarcodeProps>) => void }) {
   const p = obj.props as unknown as BarcodeProps;
-  const orient = obj.rotation === 90 || obj.rotation === 270 ? "vertical" : "horizontal";
+  const orientation = (p.orientation ?? 0) as 0 | 90 | 180 | 270;
   return (
     <Section title="Barcode">
       <div>
@@ -159,17 +159,30 @@ function BarcodeSection({ obj, onChange, onRot }: { obj: DesignObject; onChange:
       </div>
       <div>
         <Label className="text-[10px] text-slate-500">Orientation</Label>
-        <Select value={orient} onValueChange={(v) => onRot(v === "vertical" ? 90 : 0)}>
+        <Select
+          value={String(orientation)}
+          onValueChange={(v) => onChange({ orientation: Number(v) as 0 | 90 | 180 | 270 })}
+        >
           <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="horizontal" className="text-xs">Horizontal</SelectItem>
-            <SelectItem value="vertical" className="text-xs">Vertical</SelectItem>
+            <SelectItem value="0" className="text-xs">Horizontal (0°)</SelectItem>
+            <SelectItem value="90" className="text-xs">Vertical (90°)</SelectItem>
+            <SelectItem value="180" className="text-xs">180°</SelectItem>
+            <SelectItem value="270" className="text-xs">270°</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div className="grid grid-cols-4 gap-1">
         {[0, 90, 180, 270].map((d) => (
-          <Button key={d} size="sm" variant={obj.rotation === d ? "default" : "outline"} className="h-7 px-1 text-[10px]" onClick={() => onRot(d)}>{d}°</Button>
+          <Button
+            key={d}
+            size="sm"
+            variant={orientation === d ? "default" : "outline"}
+            className="h-7 px-1 text-[10px]"
+            onClick={() => onChange({ orientation: d as 0 | 90 | 180 | 270 })}
+          >
+            {d}°
+          </Button>
         ))}
       </div>
       <div className="flex items-center justify-between">

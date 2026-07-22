@@ -42,6 +42,9 @@ function BarcodeRender({
   h: number;
 }) {
   const ref = useRef<SVGSVGElement>(null);
+  const orientation = (props.orientation ?? 0) as 0 | 90 | 180 | 270;
+  const vertical = orientation === 90 || orientation === 270;
+
   useEffect(() => {
     if (!ref.current) return;
     try {
@@ -62,12 +65,32 @@ function BarcodeRender({
     }
   }, [props.value, props.symbology, props.humanReadable, props.textPosition, props.barWidth, w, h]);
 
+  // When orientation is 90/270, render the SVG sized to the swapped dimensions
+  // then rotate so bars fill the object bounds. 0/180 render normally (180 flips).
+  const innerStyle: React.CSSProperties = vertical
+    ? {
+        width: "100%",
+        height: "100%",
+        transform: `rotate(${orientation}deg)`,
+        transformOrigin: "center center",
+      }
+    : {
+        width: "100%",
+        height: "100%",
+        transform: orientation === 180 ? "rotate(180deg)" : undefined,
+        transformOrigin: "center center",
+      };
+
   return (
-    <svg
-      ref={ref}
-      style={{ width: "100%", height: "100%", display: "block" }}
-      preserveAspectRatio="none"
-    />
+    <div style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden" }}>
+      <div style={innerStyle}>
+        <svg
+          ref={ref}
+          style={{ width: "100%", height: "100%", display: "block" }}
+          preserveAspectRatio="none"
+        />
+      </div>
+    </div>
   );
 }
 
