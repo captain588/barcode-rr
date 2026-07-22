@@ -35,6 +35,14 @@ type Props = {
   onToggleGrid: (v: boolean) => void;
   onToggleSnap: (v: boolean) => void;
   onBack: () => void;
+  onSave?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onCopy?: () => void;
+  onPaste?: () => void;
+  onDelete?: () => void;
+  saving?: boolean;
+  dirty?: boolean;
 };
 
 const TABS = ["File", "Edit", "View", "Insert", "Arrange"] as const;
@@ -49,6 +57,14 @@ export function Ribbon({
   onToggleGrid,
   onToggleSnap,
   onBack,
+  onSave,
+  onUndo,
+  onRedo,
+  onCopy,
+  onPaste,
+  onDelete,
+  saving,
+  dirty,
 }: Props) {
   return (
     <TooltipProvider delayDuration={150}>
