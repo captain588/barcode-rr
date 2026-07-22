@@ -89,6 +89,54 @@ export type Database = {
         }
         Relationships: []
       }
+      print_profiles: {
+        Row: {
+          created_at: string
+          default_printer: string | null
+          id: string
+          label_sheet_id: string | null
+          product_id: string
+          template_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          default_printer?: string | null
+          id?: string
+          label_sheet_id?: string | null
+          product_id: string
+          template_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          default_printer?: string | null
+          id?: string
+          label_sheet_id?: string | null
+          product_id?: string
+          template_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "print_profiles_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "print_profiles_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "label_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           barcode: string
