@@ -19,6 +19,7 @@ export type BarcodeProps = {
   quietZone: number; // mm
   barWidth: number; // pixels per bar (used by jsbarcode)
   orientation: BarcodeOrientation; // 0=horizontal, 90/180/270
+  boundToProduct?: boolean; // when true, use the currently selected product's barcode
 };
 
 export type QrProps = {
