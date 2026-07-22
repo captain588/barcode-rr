@@ -678,7 +678,7 @@ function DesignerPage() {
         onCopy={() => store.getState().copy()}
         onPaste={() => store.getState().paste()}
         onDelete={() => store.getState().deleteSelected()}
-        onAlign={(e) => store.getState().align(e)}
+        onAlign={(e) => store.getState().align(e, alignToCanvas ? "canvas" : "first")}
         onDistribute={(a) => store.getState().distribute(a)}
         onGroup={() => store.getState().group()}
         onUngroup={() => store.getState().ungroup()}
@@ -688,6 +688,10 @@ function DesignerPage() {
         saving={saving}
         dirty={dirty}
         menu={menu}
+        selectionCount={selectionCount}
+        hasStyleClipboard={hasStyleClipboard}
+        alignToCanvas={alignToCanvas}
+        onToggleAlignToCanvas={setAlignToCanvas}
       />
       <ProductHeaderBar
         product={activeProduct}
