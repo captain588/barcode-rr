@@ -118,7 +118,7 @@ function DesignerPage() {
           opacity: o.opacity,
           properties: o.props,
         }));
-        const { error: insErr } = await supabase.from("template_objects").insert(rows);
+        const { error: insErr } = await supabase.from("template_objects").insert(rows as any);
         if (insErr) throw insErr;
       }
       store.getState().markClean();
