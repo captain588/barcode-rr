@@ -97,6 +97,37 @@ function DesignerPage() {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? ""));
   }, []);
 
+  // Restore bound product for this template on mount, clear on unmount.
+  useEffect(() => {
+    const saved = loadBoundProduct(templateId);
+    setActiveProduct(saved);
+    return () => clearActiveProduct();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateId]);
+
+  const applyProduct = useCallback(
+    (p: BoundProduct | null) => {
+      setActiveProduct(p);
+      saveBoundProduct(templateId, p);
+    },
+    [setActiveProduct, templateId],
+  );
+
+  const refreshProduct = useCallback(async () => {
+    if (!activeProduct) return;
+    const { data, error } = await supabase
+      .from("products")
+      .select(
+        "id, product_code, model_number, model_name, brand, category, color, size, mrp, selling_price, cost_price, hsn_code, country_of_origin, description, weight, barcode",
+      )
+      .eq("id", activeProduct.id)
+      .maybeSingle();
+    if (error) { toast.error(error.message); return; }
+    if (!data) { toast.error("Product no longer exists"); applyProduct(null); return; }
+    applyProduct(data as BoundProduct);
+    toast.success("Product data refreshed");
+  }, [activeProduct, applyProduct]);
+
   const templateQ = useQuery({
     queryKey: ["label_template", templateId],
     queryFn: async () => {
