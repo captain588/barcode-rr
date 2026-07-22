@@ -17,7 +17,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedProductsRouteImport } from './routes/_authenticated/products'
 import { Route as AuthenticatedPrintRouteImport } from './routes/_authenticated/print'
-import { Route as AuthenticatedDesignerRouteImport } from './routes/_authenticated/designer'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 
 const UnauthorizedRoute = UnauthorizedRouteImport.update({
@@ -59,11 +58,6 @@ const AuthenticatedPrintRoute = AuthenticatedPrintRouteImport.update({
   path: '/print',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedDesignerRoute = AuthenticatedDesignerRouteImport.update({
-  id: '/designer',
-  path: '/designer',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -76,7 +70,6 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
-  '/designer': typeof AuthenticatedDesignerRoute
   '/print': typeof AuthenticatedPrintRoute
   '/products': typeof AuthenticatedProductsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -87,7 +80,6 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
-  '/designer': typeof AuthenticatedDesignerRoute
   '/print': typeof AuthenticatedPrintRoute
   '/products': typeof AuthenticatedProductsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -100,7 +92,6 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
-  '/_authenticated/designer': typeof AuthenticatedDesignerRoute
   '/_authenticated/print': typeof AuthenticatedPrintRoute
   '/_authenticated/products': typeof AuthenticatedProductsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -113,7 +104,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/unauthorized'
     | '/dashboard'
-    | '/designer'
     | '/print'
     | '/products'
     | '/settings'
@@ -124,7 +114,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/unauthorized'
     | '/dashboard'
-    | '/designer'
     | '/print'
     | '/products'
     | '/settings'
@@ -136,7 +125,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/unauthorized'
     | '/_authenticated/dashboard'
-    | '/_authenticated/designer'
     | '/_authenticated/print'
     | '/_authenticated/products'
     | '/_authenticated/settings'
@@ -208,13 +196,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPrintRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/designer': {
-      id: '/_authenticated/designer'
-      path: '/designer'
-      fullPath: '/designer'
-      preLoaderRoute: typeof AuthenticatedDesignerRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -227,7 +208,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
-  AuthenticatedDesignerRoute: typeof AuthenticatedDesignerRoute
   AuthenticatedPrintRoute: typeof AuthenticatedPrintRoute
   AuthenticatedProductsRoute: typeof AuthenticatedProductsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -235,7 +215,6 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
-  AuthenticatedDesignerRoute: AuthenticatedDesignerRoute,
   AuthenticatedPrintRoute: AuthenticatedPrintRoute,
   AuthenticatedProductsRoute: AuthenticatedProductsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
