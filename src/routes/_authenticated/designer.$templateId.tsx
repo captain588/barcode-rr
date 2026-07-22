@@ -80,7 +80,12 @@ function DesignerPage() {
 
   // Template properties dialog
   const [propsOpen, setPropsOpen] = useState(false);
+  const [productDialogOpen, setProductDialogOpen] = useState(false);
   const [userId, setUserId] = useState<string>("");
+
+  const activeProduct = useProductBinding((s) => s.product);
+  const setActiveProduct = useProductBinding((s) => s.setProduct);
+  const clearActiveProduct = useProductBinding((s) => s.clear);
 
   const importRef = useRef<HTMLInputElement>(null);
   const [recent, setRecent] = useState<RecentEntry[]>(() => readRecent());
