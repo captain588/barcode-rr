@@ -44,54 +44,149 @@ export type Database = {
         }
         Relationships: []
       }
-      label_templates: {
+      label_sheets: {
         Row: {
+          columns: number
           created_at: string
-          description: string | null
+          dpi: number
+          h_gap_mm: number
           id: string
           label_height_mm: number
           label_width_mm: number
+          left_margin_mm: number
+          paper_height_mm: number
+          paper_size: string
+          paper_width_mm: number
+          rows: number
+          sheet_name: string
+          status: string
+          top_margin_mm: number
+          updated_at: string
+          user_id: string
+          v_gap_mm: number
+        }
+        Insert: {
+          columns?: number
+          created_at?: string
+          dpi?: number
+          h_gap_mm?: number
+          id?: string
+          label_height_mm?: number
+          label_width_mm?: number
+          left_margin_mm?: number
+          paper_height_mm?: number
+          paper_size?: string
+          paper_width_mm?: number
+          rows?: number
+          sheet_name: string
+          status?: string
+          top_margin_mm?: number
+          updated_at?: string
+          user_id: string
+          v_gap_mm?: number
+        }
+        Update: {
+          columns?: number
+          created_at?: string
+          dpi?: number
+          h_gap_mm?: number
+          id?: string
+          label_height_mm?: number
+          label_width_mm?: number
+          left_margin_mm?: number
+          paper_height_mm?: number
+          paper_size?: string
+          paper_width_mm?: number
+          rows?: number
+          sheet_name?: string
+          status?: string
+          top_margin_mm?: number
+          updated_at?: string
+          user_id?: string
+          v_gap_mm?: number
+        }
+        Relationships: []
+      }
+      label_templates: {
+        Row: {
+          allow_product_binding: boolean
+          created_at: string
+          default_product_id: string | null
+          description: string | null
+          id: string
+          label_height_mm: number
+          label_sheet_id: string | null
+          label_width_mm: number
+          linked_brand: string | null
           linked_product_category: string | null
           orientation: string
           status: string
+          supported_categories: string[]
           template_code: string
           template_name: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          allow_product_binding?: boolean
           created_at?: string
+          default_product_id?: string | null
           description?: string | null
           id?: string
           label_height_mm?: number
+          label_sheet_id?: string | null
           label_width_mm?: number
+          linked_brand?: string | null
           linked_product_category?: string | null
           orientation?: string
           status?: string
+          supported_categories?: string[]
           template_code: string
           template_name: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          allow_product_binding?: boolean
           created_at?: string
+          default_product_id?: string | null
           description?: string | null
           id?: string
           label_height_mm?: number
+          label_sheet_id?: string | null
           label_width_mm?: number
+          linked_brand?: string | null
           linked_product_category?: string | null
           orientation?: string
           status?: string
+          supported_categories?: string[]
           template_code?: string
           template_name?: string
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "label_templates_default_product_id_fkey"
+            columns: ["default_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "label_templates_label_sheet_id_fkey"
+            columns: ["label_sheet_id"]
+            isOneToOne: false
+            referencedRelation: "label_sheets"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       print_profiles: {
         Row: {
           created_at: string
+          default_copies: number
+          default_print_mode: string
           default_printer: string | null
           id: string
           label_sheet_id: string | null
@@ -102,6 +197,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          default_copies?: number
+          default_print_mode?: string
           default_printer?: string | null
           id?: string
           label_sheet_id?: string | null
@@ -112,6 +209,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          default_copies?: number
+          default_print_mode?: string
           default_printer?: string | null
           id?: string
           label_sheet_id?: string | null
