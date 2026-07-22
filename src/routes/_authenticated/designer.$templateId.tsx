@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, AlertTriangle } from "lucide-react";
@@ -25,7 +25,13 @@ export const Route = createFileRoute("/_authenticated/designer/$templateId")({
   }),
 });
 
-const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
+const BASE_PX_PER_MM = 3.7795;
+const AUTOSAVE_MS = 30_000;
+
+function backupKey(id: string) {
+  return `designer:backup:${id}`;
+}
 
 function DesignerPage() {
   const { templateId } = Route.useParams();
@@ -37,6 +43,7 @@ function DesignerPage() {
   const [snap, setSnap] = useState(true);
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [viewport, setViewport] = useState({ w: 0, h: 0 });
 
   const store = useDesigner;
   const dirty = useDesigner((s) => s.dirty);
@@ -62,7 +69,7 @@ function DesignerPage() {
     },
   });
 
-  // Initialize store when data loads
+  // Initialize store when data loads (with optional crash-backup restore prompt)
   useEffect(() => {
     if (!templateQ.data || !objectsQ.data) return;
     const t = templateQ.data;
@@ -70,65 +77,178 @@ function DesignerPage() {
       t.orientation === "portrait" && Number(t.label_width_mm) > Number(t.label_height_mm)
         ? [Number(t.label_height_mm), Number(t.label_width_mm)]
         : [Number(t.label_width_mm), Number(t.label_height_mm)];
-    const objs: DesignObject[] = objectsQ.data.map((r: any) => ({
-      id: r.id,
-      type: r.object_type,
-      x: Number(r.x_mm),
-      y: Number(r.y_mm),
-      w: Number(r.width_mm),
-      h: Number(r.height_mm),
-      rotation: r.rotation,
-      layer: r.layer_order,
-      locked: r.locked,
-      visible: r.visible,
-      opacity: Number(r.opacity),
-      props: r.properties || {},
-    }));
-    store.getState().init(objs, w, h);
+    const remote: DesignObject[] = objectsQ.data.map((r: any) => {
+      const props = (r.properties as Record<string, unknown>) || {};
+      const { __name, __groupId, ...rest } = props as {
+        __name?: string;
+        __groupId?: string | null;
+        [k: string]: unknown;
+      };
+      return {
+        id: r.id,
+        type: r.object_type,
+        x: Number(r.x_mm),
+        y: Number(r.y_mm),
+        w: Number(r.width_mm),
+        h: Number(r.height_mm),
+        rotation: r.rotation,
+        layer: r.layer_order,
+        locked: r.locked,
+        visible: r.visible,
+        opacity: Number(r.opacity),
+        props: rest,
+        name: __name,
+        groupId: __groupId ?? null,
+      };
+    });
+    store.getState().init(remote, w, h);
+
+    // Crash recovery
+    try {
+      const raw = localStorage.getItem(backupKey(templateId));
+      if (raw) {
+        const backup = JSON.parse(raw) as { ts: number; objects: DesignObject[]; remoteUpdatedAt?: string };
+        const remoteTs = t.updated_at ? Date.parse(t.updated_at as string) : 0;
+        if (backup.ts && backup.ts > remoteTs + 500) {
+          toast("Unsaved changes detected", {
+            description: "A local backup is newer than the saved version.",
+            action: {
+              label: "Restore",
+              onClick: () => {
+                store.getState().init(backup.objects, w, h);
+                store.getState().commit();
+                toast.success("Backup restored — remember to Save");
+              },
+            },
+            duration: 10_000,
+          });
+        }
+      }
+    } catch {
+      /* ignore */
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templateQ.data?.id, objectsQ.data]);
 
-  const doSave = useCallback(async () => {
-    const t = templateQ.data;
-    if (!t) return;
-    setSaving(true);
-    try {
-      const { data: u } = await supabase.auth.getUser();
-      const userId = u.user?.id;
-      if (!userId) throw new Error("Not signed in");
-      const objs = store.getState().objects;
-      // Wipe & re-insert for simplicity + integrity
-      const { error: delErr } = await supabase
-        .from("template_objects").delete().eq("template_id", templateId);
-      if (delErr) throw delErr;
-      if (objs.length) {
-        const rows = objs.map((o) => ({
-          id: o.id,
-          template_id: templateId,
-          user_id: userId,
-          object_type: o.type,
-          x_mm: o.x,
-          y_mm: o.y,
-          width_mm: o.w,
-          height_mm: o.h,
-          rotation: Math.round(o.rotation),
-          layer_order: o.layer,
-          locked: o.locked,
-          visible: o.visible,
-          opacity: o.opacity,
-          properties: o.props,
-        }));
-        const { error: insErr } = await supabase.from("template_objects").insert(rows as any);
-        if (insErr) throw insErr;
+  // Local backup snapshot (throttled)
+  useEffect(() => {
+    let timer: number | null = null;
+    const unsub = useDesigner.subscribe((s, prev) => {
+      if (s.objects === prev.objects) return;
+      if (timer) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        try {
+          localStorage.setItem(
+            backupKey(templateId),
+            JSON.stringify({ ts: Date.now(), objects: s.objects }),
+          );
+        } catch {
+          /* quota */
+        }
+      }, 500);
+    });
+    return () => {
+      unsub();
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [templateId]);
+
+  const doSave = useCallback(
+    async (silent = false) => {
+      const t = templateQ.data;
+      if (!t) return;
+      setSaving(true);
+      try {
+        const { data: u } = await supabase.auth.getUser();
+        const userId = u.user?.id;
+        if (!userId) throw new Error("Not signed in");
+        const objs = store.getState().objects;
+        const { error: delErr } = await supabase
+          .from("template_objects").delete().eq("template_id", templateId);
+        if (delErr) throw delErr;
+        if (objs.length) {
+          const rows = objs.map((o) => ({
+            id: o.id,
+            template_id: templateId,
+            user_id: userId,
+            object_type: o.type,
+            x_mm: o.x,
+            y_mm: o.y,
+            width_mm: o.w,
+            height_mm: o.h,
+            rotation: Math.round(o.rotation),
+            layer_order: o.layer,
+            locked: o.locked,
+            visible: o.visible,
+            opacity: o.opacity,
+            properties: { ...o.props, __name: o.name, __groupId: o.groupId ?? null },
+          }));
+          const { error: insErr } = await supabase.from("template_objects").insert(rows as any);
+          if (insErr) throw insErr;
+        }
+        store.getState().markClean();
+        try { localStorage.removeItem(backupKey(templateId)); } catch { /* noop */ }
+        if (!silent) toast.success("Design saved");
+      } catch (e: any) {
+        if (!silent) toast.error(e.message || "Failed to save");
+        else console.warn("Autosave failed", e);
+      } finally {
+        setSaving(false);
       }
-      store.getState().markClean();
-      toast.success("Design saved");
-    } catch (e: any) {
-      toast.error(e.message || "Failed to save");
-    } finally {
-      setSaving(false);
-    }
-  }, [templateQ.data, templateId, store]);
+    },
+    [templateQ.data, templateId, store],
+  );
+
+  // Autosave every 30s when dirty
+  useEffect(() => {
+    const iv = window.setInterval(() => {
+      if (useDesigner.getState().dirty && !saving) doSave(true);
+    }, AUTOSAVE_MS);
+    return () => window.clearInterval(iv);
+  }, [doSave, saving]);
+
+  const zoomStep = useCallback((dir: 1 | -1) => {
+    setZoom((z) => {
+      const idx = ZOOM_LEVELS.findIndex((v) => Math.abs(v - z) < 0.001);
+      const cur = idx === -1 ? ZOOM_LEVELS.findIndex((v) => v >= z) : idx;
+      const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, cur + dir));
+      return ZOOM_LEVELS[next];
+    });
+  }, []);
+
+  const zoomToFit = useCallback(() => {
+    const t = templateQ.data;
+    if (!t || !viewport.w || !viewport.h) return;
+    const [w, h] =
+      t.orientation === "portrait" && Number(t.label_width_mm) > Number(t.label_height_mm)
+        ? [Number(t.label_height_mm), Number(t.label_width_mm)]
+        : [Number(t.label_width_mm), Number(t.label_height_mm)];
+    const padPx = 80;
+    const fitZ = Math.min(
+      (viewport.w - padPx * 2) / (w * BASE_PX_PER_MM),
+      (viewport.h - padPx * 2) / (h * BASE_PX_PER_MM),
+    );
+    setZoom(Math.max(0.25, Math.min(5, Number(fitZ.toFixed(2)))));
+  }, [templateQ.data, viewport]);
+
+  const zoomToSelection = useCallback(() => {
+    const s = useDesigner.getState();
+    const sel = s.objects.filter((o) => s.selectedIds.includes(o.id));
+    if (!sel.length || !viewport.w || !viewport.h) return;
+    const minX = Math.min(...sel.map((o) => o.x));
+    const minY = Math.min(...sel.map((o) => o.y));
+    const maxX = Math.max(...sel.map((o) => o.x + o.w));
+    const maxY = Math.max(...sel.map((o) => o.y + o.h));
+    const bw = Math.max(1, maxX - minX);
+    const bh = Math.max(1, maxY - minY);
+    const padPx = 60;
+    const fitZ = Math.min(
+      (viewport.w - padPx * 2) / (bw * BASE_PX_PER_MM),
+      (viewport.h - padPx * 2) / (bh * BASE_PX_PER_MM),
+    );
+    setZoom(Math.max(0.25, Math.min(5, Number(fitZ.toFixed(2)))));
+  }, [viewport]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -153,6 +273,16 @@ function DesignerPage() {
         return;
       }
       if (inField) return;
+      if (meta && e.shiftKey && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        store.getState().ungroup();
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        store.getState().group();
+        return;
+      }
       if (meta && e.key.toLowerCase() === "a") { e.preventDefault(); store.getState().selectAll(); return; }
       if (meta && e.key.toLowerCase() === "c") { e.preventDefault(); store.getState().copy(); return; }
       if (meta && e.key.toLowerCase() === "v") { e.preventDefault(); store.getState().paste(); return; }
@@ -168,7 +298,7 @@ function DesignerPage() {
         if (!store.getState().selectedIds.length) return;
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
-        const mmStep = step / 3.7795; // convert px step to mm approx
+        const mmStep = step / BASE_PX_PER_MM;
         const dx = e.key === "ArrowLeft" ? -mmStep : e.key === "ArrowRight" ? mmStep : 0;
         const dy = e.key === "ArrowUp" ? -mmStep : e.key === "ArrowDown" ? mmStep : 0;
         store.getState().commit();
@@ -215,13 +345,6 @@ function DesignerPage() {
   const widthMm = Number(t.label_width_mm);
   const heightMm = Number(t.label_height_mm);
 
-  const zoomStep = (dir: 1 | -1) => {
-    const idx = ZOOM_LEVELS.findIndex((z) => Math.abs(z - zoom) < 0.001);
-    const cur = idx === -1 ? ZOOM_LEVELS.findIndex((z) => z >= zoom) : idx;
-    const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, cur + dir));
-    setZoom(ZOOM_LEVELS[next]);
-  };
-
   return (
     <div className="h-[calc(100vh-104px)] flex flex-col bg-slate-100">
       <Ribbon
@@ -229,17 +352,25 @@ function DesignerPage() {
         onZoomIn={() => zoomStep(1)}
         onZoomOut={() => zoomStep(-1)}
         onZoomReset={() => setZoom(1)}
+        onZoomFit={zoomToFit}
+        onZoomSelection={zoomToSelection}
         grid={grid}
         snap={snap}
         onToggleGrid={setGrid}
         onToggleSnap={setSnap}
         onBack={() => navigate({ to: "/templates" })}
-        onSave={doSave}
+        onSave={() => doSave()}
         onUndo={() => store.getState().undo()}
         onRedo={() => store.getState().redo()}
         onCopy={() => store.getState().copy()}
         onPaste={() => store.getState().paste()}
         onDelete={() => store.getState().deleteSelected()}
+        onAlign={(e) => store.getState().align(e)}
+        onDistribute={(a) => store.getState().distribute(a)}
+        onGroup={() => store.getState().group()}
+        onUngroup={() => store.getState().ungroup()}
+        onCopyStyle={() => store.getState().copyStyle()}
+        onPasteStyle={() => store.getState().pasteStyle()}
         saving={saving}
         dirty={dirty}
       />
@@ -256,6 +387,8 @@ function DesignerPage() {
           tool={tool}
           onToolReset={() => setTool("pointer")}
           onMouseMoveMm={setMouse}
+          onZoomStep={zoomStep}
+          onViewportChange={setViewport}
         />
         <PropertyPanel />
       </div>

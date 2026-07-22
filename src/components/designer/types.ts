@@ -65,7 +65,10 @@ export type DesignObject = {
   visible: boolean;
   opacity: number; // 0..1
   props: Record<string, unknown>;
+  name?: string;
+  groupId?: string | null;
 };
+
 
 export function defaultForType(type: ObjectType): {
   w: number;
