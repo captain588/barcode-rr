@@ -408,12 +408,18 @@ export const useDesigner = create<State & Actions>((set, get) => ({
 
   group: () => {
     const s = get();
-    if (s.selectedIds.length < 2) return;
+    const selectable = s.objects.filter(
+      (o) => s.selectedIds.includes(o.id) && !o.locked && o.visible,
+    );
+    if (selectable.length < 2) return;
     get().commit();
-    const gid = crypto.randomUUID();
+    const outer = crypto.randomUUID();
+    const ids = new Set(selectable.map((o) => o.id));
     set({
       objects: s.objects.map((o) =>
-        s.selectedIds.includes(o.id) ? { ...o, groupId: gid } : o,
+        ids.has(o.id)
+          ? { ...o, groupId: o.groupId ? `${outer}/${o.groupId}` : outer }
+          : o,
       ),
       dirty: true,
     });
@@ -422,44 +428,71 @@ export const useDesigner = create<State & Actions>((set, get) => ({
   ungroup: () => {
     const s = get();
     if (!s.selectedIds.length) return;
+    // outer group ids present in selection
+    const outers = new Set<string>();
+    s.objects.forEach((o) => {
+      if (!s.selectedIds.includes(o.id)) return;
+      const outer = outerGroup(o.groupId);
+      if (outer) outers.add(outer);
+    });
+    if (!outers.size) return;
     get().commit();
-    const gids = new Set(
-      s.objects.filter((o) => s.selectedIds.includes(o.id) && o.groupId).map((o) => o.groupId!),
-    );
-    if (!gids.size) return;
     set({
-      objects: s.objects.map((o) =>
-        o.groupId && gids.has(o.groupId) ? { ...o, groupId: null } : o,
-      ),
+      objects: s.objects.map((o) => {
+        const outer = outerGroup(o.groupId);
+        if (!outer || !outers.has(outer)) return o;
+        // pop the outermost segment
+        const rest = (o.groupId ?? "").split("/").slice(1).join("/");
+        return { ...o, groupId: rest || null };
+      }),
       dirty: true,
     });
   },
 
-  align: (edge) => {
+  align: (edge, mode = "first") => {
     const s = get();
     const sel = s.objects.filter((o) => s.selectedIds.includes(o.id));
-    if (sel.length < 2) return;
+    if (!sel.length) return;
     get().commit();
-    const xs = sel.map((o) => o.x);
-    const rights = sel.map((o) => o.x + o.w);
-    const ys = sel.map((o) => o.y);
-    const bottoms = sel.map((o) => o.y + o.h);
-    const minX = Math.min(...xs);
-    const maxR = Math.max(...rights);
-    const minY = Math.min(...ys);
-    const maxB = Math.max(...bottoms);
-    const cx = (minX + maxR) / 2;
-    const cy = (minY + maxB) / 2;
+    let ref: { x: number; y: number; w: number; h: number };
+    let anchorId: string | null = null;
+    if (mode === "canvas" || sel.length === 1) {
+      ref = { x: 0, y: 0, w: s.canvasW, h: s.canvasH };
+    } else if (mode === "first") {
+      const first =
+        s.objects.find((o) => o.id === s.selectedIds[0] && sel.includes(o)) ?? sel[0];
+      ref = { x: first.x, y: first.y, w: first.w, h: first.h };
+      anchorId = first.id;
+    } else {
+      const xs = sel.map((o) => o.x);
+      const rights = sel.map((o) => o.x + o.w);
+      const ys = sel.map((o) => o.y);
+      const bottoms = sel.map((o) => o.y + o.h);
+      const minX = Math.min(...xs);
+      const minY = Math.min(...ys);
+      ref = {
+        x: minX,
+        y: minY,
+        w: Math.max(...rights) - minX,
+        h: Math.max(...bottoms) - minY,
+      };
+    }
+    const refRight = ref.x + ref.w;
+    const refBottom = ref.y + ref.h;
+    const refCx = ref.x + ref.w / 2;
+    const refCy = ref.y + ref.h / 2;
     set({
       objects: s.objects.map((o) => {
         if (!s.selectedIds.includes(o.id)) return o;
+        if (o.id === anchorId) return o;
+        if (o.locked || !o.visible) return o;
         let { x, y } = o;
-        if (edge === "left") x = minX;
-        else if (edge === "right") x = maxR - o.w;
-        else if (edge === "hcenter") x = cx - o.w / 2;
-        else if (edge === "top") y = minY;
-        else if (edge === "bottom") y = maxB - o.h;
-        else if (edge === "vcenter") y = cy - o.h / 2;
+        if (edge === "left") x = ref.x;
+        else if (edge === "right") x = refRight - o.w;
+        else if (edge === "hcenter") x = refCx - o.w / 2;
+        else if (edge === "top") y = ref.y;
+        else if (edge === "bottom") y = refBottom - o.h;
+        else if (edge === "vcenter") y = refCy - o.h / 2;
         return clampToCanvas({ ...o, x, y }, s.canvasW, s.canvasH);
       }),
       dirty: true,
