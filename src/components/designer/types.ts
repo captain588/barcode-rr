@@ -116,7 +116,7 @@ export function defaultForType(type: ObjectType): {
         w: 40,
         h: 8,
         props: {
-          text: "{{product_code}}",
+          text: "#PRODUCT_CODE#",
           field: "product_code",
           fontFamily: "Inter, sans-serif",
           fontSize: 10,
@@ -127,6 +127,7 @@ export function defaultForType(type: ObjectType): {
           color: "#111827",
         } satisfies DynamicProps,
       };
+
     case "rect":
       return {
         w: 20,

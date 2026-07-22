@@ -53,6 +53,18 @@ type Actions = {
   // lock / visibility
   toggleLock: (id: string) => void;
   toggleVisible: (id: string) => void;
+  // Build 04D additions
+  insertObject: (
+    type: ObjectType,
+    xMm?: number,
+    yMm?: number,
+    propsOverride?: Record<string, unknown>,
+    name?: string,
+  ) => string;
+  cut: () => void;
+  setRotationAll: (deg: number) => void;
+  replaceDynamicField: (fromToken: string, toToken: string, toField?: string) => number;
+  findAndSelect: (query: string) => number;
 };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -536,5 +548,91 @@ export const useDesigner = create<State & Actions>((set, get) => ({
       selectedIds: s.selectedIds.filter((sid) => sid !== id || s.objects.find((o) => o.id === id)?.visible === false),
       dirty: true,
     });
+  },
+
+  insertObject: (type, xMm, yMm, propsOverride, name) => {
+    const s = get();
+    get().commit();
+    const def = defaultForType(type);
+    const cx = xMm ?? s.canvasW / 2;
+    const cy = yMm ?? s.canvasH / 2;
+    const id = crypto.randomUUID();
+    const obj: DesignObject = {
+      id,
+      type,
+      x: Math.max(0, Math.min(s.canvasW - def.w, cx - def.w / 2)),
+      y: Math.max(0, Math.min(s.canvasH - def.h, cy - def.h / 2)),
+      w: def.w,
+      h: def.h,
+      rotation: 0,
+      layer: s.objects.length,
+      locked: false,
+      visible: true,
+      opacity: 1,
+      props: { ...def.props, ...(propsOverride ?? {}) },
+      name: name ?? `${type[0].toUpperCase()}${type.slice(1)} ${s.objects.length + 1}`,
+      groupId: null,
+    };
+    set({ objects: [...s.objects, obj], selectedIds: [id] });
+    return id;
+  },
+
+  cut: () => {
+    const s = get();
+    if (!s.selectedIds.length) return;
+    const items = s.objects.filter((o) => s.selectedIds.includes(o.id));
+    set({ clipboard: clone(items) });
+    get().deleteSelected();
+  },
+
+  setRotationAll: (deg) => {
+    const s = get();
+    if (!s.selectedIds.length) return;
+    get().commit();
+    const norm = ((deg % 360) + 360) % 360;
+    set({
+      objects: s.objects.map((o) =>
+        s.selectedIds.includes(o.id) ? { ...o, rotation: norm } : o,
+      ),
+      dirty: true,
+    });
+  },
+
+  replaceDynamicField: (fromToken, toToken, toField) => {
+    const s = get();
+    let changed = 0;
+    const next = s.objects.map((o) => {
+      if (o.type !== "dynamic") return o;
+      const p = o.props as { text?: string; field?: string };
+      const text = String(p.text ?? "");
+      if (!text.includes(fromToken)) return o;
+      changed++;
+      const newText = text.split(fromToken).join(toToken);
+      return {
+        ...o,
+        props: { ...o.props, text: newText, ...(toField ? { field: toField } : {}) },
+      };
+    });
+    if (changed) {
+      get().commit();
+      set({ objects: next, dirty: true });
+    }
+    return changed;
+  },
+
+  findAndSelect: (query) => {
+    const s = get();
+    const q = query.trim().toLowerCase();
+    if (!q) return 0;
+    const ids = s.objects
+      .filter((o) => {
+        if ((o.name ?? "").toLowerCase().includes(q)) return true;
+        const p = o.props as Record<string, unknown>;
+        const text = String((p.text as string) ?? (p.value as string) ?? "");
+        return text.toLowerCase().includes(q);
+      })
+      .map((o) => o.id);
+    set({ selectedIds: ids });
+    return ids.length;
   },
 }));

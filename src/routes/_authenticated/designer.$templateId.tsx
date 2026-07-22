@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, AlertTriangle } from "lucide-react";
@@ -7,13 +7,16 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Ribbon } from "@/components/designer/Ribbon";
+import { Ribbon, type MenuActions } from "@/components/designer/Ribbon";
 import { Toolbox, type ToolId } from "@/components/designer/Toolbox";
 import { DesignerCanvas } from "@/components/designer/DesignerCanvas";
 import { PropertyPanel } from "@/components/designer/PropertyPanel";
 import { StatusBar } from "@/components/designer/StatusBar";
 import { useDesigner } from "@/components/designer/store";
 import type { DesignObject } from "@/components/designer/types";
+import type { ObjectType } from "@/components/designer/types";
+import { DYNAMIC_FIELDS } from "@/components/designer/sampleData";
+import { TemplateFormDialog, type TemplateRow } from "@/components/templates/template-form-dialog";
 
 export const Route = createFileRoute("/_authenticated/designer/$templateId")({
   component: DesignerPage,
@@ -28,9 +31,25 @@ export const Route = createFileRoute("/_authenticated/designer/$templateId")({
 const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
 const BASE_PX_PER_MM = 3.7795;
 const AUTOSAVE_MS = 30_000;
+const RECENT_KEY = "designer:recent";
 
 function backupKey(id: string) {
   return `designer:backup:${id}`;
+}
+
+type RecentEntry = { id: string; name: string; ts: number };
+
+function readRecent(): RecentEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+function writeRecent(entry: RecentEntry) {
+  const list = readRecent().filter((r) => r.id !== entry.id);
+  list.unshift(entry);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 10)));
 }
 
 function DesignerPage() {
@@ -45,8 +64,26 @@ function DesignerPage() {
   const [saving, setSaving] = useState(false);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
 
+  // View toggles (Build 04D)
+  const [showRulers, setShowRulers] = useState(true);
+  const [showGuides, setShowGuides] = useState(true);
+  const [showProperties, setShowProperties] = useState(true);
+  const [showLayers, setShowLayers] = useState(true);
+  const [showStatusBar, setShowStatusBar] = useState(true);
+
+  // Template properties dialog
+  const [propsOpen, setPropsOpen] = useState(false);
+  const [userId, setUserId] = useState<string>("");
+
+  const importRef = useRef<HTMLInputElement>(null);
+  const [recent, setRecent] = useState<RecentEntry[]>(() => readRecent());
+
   const store = useDesigner;
   const dirty = useDesigner((s) => s.dirty);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? ""));
+  }, []);
 
   const templateQ = useQuery({
     queryKey: ["label_template", templateId],
@@ -69,7 +106,18 @@ function DesignerPage() {
     },
   });
 
-  // Initialize store when data loads (with optional crash-backup restore prompt)
+  // Track recent
+  useEffect(() => {
+    if (!templateQ.data) return;
+    writeRecent({
+      id: templateQ.data.id,
+      name: templateQ.data.template_name,
+      ts: Date.now(),
+    });
+    setRecent(readRecent());
+  }, [templateQ.data?.id, templateQ.data?.template_name]);
+
+  // Initialize store when data loads
   useEffect(() => {
     if (!templateQ.data || !objectsQ.data) return;
     const t = templateQ.data;
@@ -103,11 +151,10 @@ function DesignerPage() {
     });
     store.getState().init(remote, w, h);
 
-    // Crash recovery
     try {
       const raw = localStorage.getItem(backupKey(templateId));
       if (raw) {
-        const backup = JSON.parse(raw) as { ts: number; objects: DesignObject[]; remoteUpdatedAt?: string };
+        const backup = JSON.parse(raw) as { ts: number; objects: DesignObject[] };
         const remoteTs = t.updated_at ? Date.parse(t.updated_at as string) : 0;
         if (backup.ts && backup.ts > remoteTs + 500) {
           toast("Unsaved changes detected", {
@@ -124,13 +171,11 @@ function DesignerPage() {
           });
         }
       }
-    } catch {
-      /* ignore */
-    }
+    } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templateQ.data?.id, objectsQ.data]);
 
-  // Local backup snapshot (throttled)
+  // Local backup snapshot
   useEffect(() => {
     let timer: number | null = null;
     const unsub = useDesigner.subscribe((s, prev) => {
@@ -143,9 +188,7 @@ function DesignerPage() {
             backupKey(templateId),
             JSON.stringify({ ts: Date.now(), objects: s.objects }),
           );
-        } catch {
-          /* quota */
-        }
+        } catch { /* quota */ }
       }, 500);
     });
     return () => {
@@ -161,8 +204,8 @@ function DesignerPage() {
       setSaving(true);
       try {
         const { data: u } = await supabase.auth.getUser();
-        const userId = u.user?.id;
-        if (!userId) throw new Error("Not signed in");
+        const uid = u.user?.id;
+        if (!uid) throw new Error("Not signed in");
         const objs = store.getState().objects;
         const { error: delErr } = await supabase
           .from("template_objects").delete().eq("template_id", templateId);
@@ -171,7 +214,7 @@ function DesignerPage() {
           const rows = objs.map((o) => ({
             id: o.id,
             template_id: templateId,
-            user_id: userId,
+            user_id: uid,
             object_type: o.type,
             x_mm: o.x,
             y_mm: o.y,
@@ -200,7 +243,7 @@ function DesignerPage() {
     [templateQ.data, templateId, store],
   );
 
-  // Autosave every 30s when dirty
+  // Autosave every 30s
   useEffect(() => {
     const iv = window.setInterval(() => {
       if (useDesigner.getState().dirty && !saving) doSave(true);
@@ -250,6 +293,210 @@ function DesignerPage() {
     setZoom(Math.max(0.25, Math.min(5, Number(fitZ.toFixed(2)))));
   }, [viewport]);
 
+  // ---------- Menu actions ----------
+  const renameTemplate = useCallback(async () => {
+    const t = templateQ.data;
+    if (!t) return;
+    const name = window.prompt("Rename template", t.template_name);
+    if (!name || name.trim() === t.template_name) return;
+    const { error } = await supabase
+      .from("label_templates")
+      .update({ template_name: name.trim() })
+      .eq("id", t.id);
+    if (error) toast.error(error.message);
+    else {
+      toast.success("Template renamed");
+      templateQ.refetch();
+    }
+  }, [templateQ]);
+
+  const duplicateTemplate = useCallback(async () => {
+    const t = templateQ.data;
+    if (!t || !userId) return;
+    const { data: codeRes } = await supabase.rpc("next_template_code", { _user_id: userId });
+    const payload = {
+      user_id: userId,
+      template_code: typeof codeRes === "string" ? codeRes : `${t.template_code}-COPY`,
+      template_name: `${t.template_name} (Copy)`,
+      description: t.description,
+      linked_product_category: t.linked_product_category,
+      label_width_mm: t.label_width_mm,
+      label_height_mm: t.label_height_mm,
+      orientation: t.orientation,
+      status: "draft" as const,
+    };
+    const { data: inserted, error } = await supabase
+      .from("label_templates").insert(payload).select("id").single();
+    if (error) { toast.error(error.message); return; }
+    // copy objects
+    const objs = store.getState().objects;
+    if (objs.length && inserted?.id) {
+      const rows = objs.map((o) => ({
+        template_id: inserted.id,
+        user_id: userId,
+        object_type: o.type,
+        x_mm: o.x, y_mm: o.y, width_mm: o.w, height_mm: o.h,
+        rotation: Math.round(o.rotation),
+        layer_order: o.layer,
+        locked: o.locked, visible: o.visible, opacity: o.opacity,
+        properties: { ...o.props, __name: o.name, __groupId: o.groupId ?? null },
+      }));
+      await supabase.from("template_objects").insert(rows as any);
+    }
+    toast.success("Template duplicated");
+    if (inserted?.id) navigate({ to: "/designer/$templateId", params: { templateId: inserted.id } });
+  }, [templateQ.data, userId, store, navigate]);
+
+  const saveAs = useCallback(async () => {
+    // Save current first, then duplicate.
+    await doSave(true);
+    await duplicateTemplate();
+  }, [doSave, duplicateTemplate]);
+
+  const exportTemplate = useCallback(() => {
+    const t = templateQ.data;
+    if (!t) return;
+    const objs = store.getState().objects;
+    const payload = {
+      version: 1,
+      template: {
+        template_name: t.template_name,
+        template_code: t.template_code,
+        description: t.description,
+        label_width_mm: t.label_width_mm,
+        label_height_mm: t.label_height_mm,
+        orientation: t.orientation,
+        status: t.status,
+      },
+      objects: objs,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${t.template_name.replace(/[^\w\-]+/g, "_")}.labelforge.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Template exported");
+  }, [templateQ.data, store]);
+
+  const importTemplate = useCallback(() => importRef.current?.click(), []);
+
+  const handleImportFile = useCallback(
+    async (file: File) => {
+      try {
+        const txt = await file.text();
+        const parsed = JSON.parse(txt);
+        const objs = Array.isArray(parsed?.objects) ? (parsed.objects as DesignObject[]) : null;
+        if (!objs) throw new Error("Invalid template file");
+        const st = store.getState();
+        st.commit();
+        const remap = objs.map((o) => ({ ...o, id: crypto.randomUUID() }));
+        st.init(remap, st.canvasW, st.canvasH);
+        st.commit();
+        toast.success(`Imported ${remap.length} objects — remember to Save`);
+      } catch (e: any) {
+        toast.error(e.message || "Failed to import");
+      }
+    },
+    [store],
+  );
+
+  const insertAtCenter = useCallback(
+    (type: ObjectType, opts?: { propsOverride?: Record<string, unknown>; name?: string }) => {
+      store.getState().insertObject(type, undefined, undefined, opts?.propsOverride, opts?.name);
+    },
+    [store],
+  );
+
+  const insertDynamic = useCallback(
+    (fieldKey: string) => {
+      const f = DYNAMIC_FIELDS.find((x) => x.key === fieldKey);
+      const token = f?.token ?? `#${fieldKey.toUpperCase()}#`;
+      store.getState().insertObject(
+        "dynamic",
+        undefined,
+        undefined,
+        { text: token, field: fieldKey },
+        f?.label ?? fieldKey,
+      );
+    },
+    [store],
+  );
+
+  const findObject = useCallback(() => {
+    const q = window.prompt("Find object by name or text");
+    if (!q) return;
+    const n = store.getState().findAndSelect(q);
+    if (n) toast.success(`Selected ${n} object${n > 1 ? "s" : ""}`);
+    else toast("No objects matched");
+  }, [store]);
+
+  const replaceDynamic = useCallback(() => {
+    const from = window.prompt("Replace dynamic field FROM (e.g. #MODEL_NAME#)");
+    if (!from) return;
+    const to = window.prompt("Replace WITH (e.g. #PRODUCT_CODE#)");
+    if (!to) return;
+    const m = to.match(/^#([A-Z0-9_]+)#$/i);
+    const field = m ? m[1].toLowerCase() : undefined;
+    const changed = store.getState().replaceDynamicField(from, to, field);
+    toast.success(`Replaced in ${changed} object${changed === 1 ? "" : "s"}`);
+  }, [store]);
+
+  const lockToggle = useCallback(() => {
+    const s = store.getState();
+    s.selectedIds.forEach((id) => s.toggleLock(id));
+  }, [store]);
+
+  const hideToggle = useCallback(() => {
+    const s = store.getState();
+    s.selectedIds.forEach((id) => s.toggleVisible(id));
+  }, [store]);
+
+  const menu: MenuActions = useMemo(
+    () => ({
+      onNew: () => navigate({ to: "/templates" }),
+      onOpen: () => navigate({ to: "/templates" }),
+      onSaveAs: saveAs,
+      onRename: renameTemplate,
+      onDuplicateTemplate: duplicateTemplate,
+      onExportTemplate: exportTemplate,
+      onImportTemplate: importTemplate,
+      onTemplateProperties: () => setPropsOpen(true),
+      recent: recent.filter((r) => r.id !== templateId),
+      onOpenRecent: (id) => navigate({ to: "/designer/$templateId", params: { templateId: id } }),
+      onClose: () => navigate({ to: "/templates" }),
+      onExit: () => navigate({ to: "/templates" }),
+      onCut: () => store.getState().cut(),
+      onSelectAll: () => store.getState().selectAll(),
+      onFind: findObject,
+      onReplaceDynamicField: replaceDynamic,
+      onPreferences: () => navigate({ to: "/settings" }),
+      onZoom100: () => setZoom(1),
+      onFitLabel: zoomToFit,
+      showRulers, onToggleRulers: setShowRulers,
+      showGuides, onToggleGuides: setShowGuides,
+      showProperties, onToggleProperties: setShowProperties,
+      showLayers, onToggleLayers: setShowLayers,
+      showStatusBar, onToggleStatusBar: setShowStatusBar,
+      onInsert: insertAtCenter,
+      onInsertDynamic: insertDynamic,
+      onBringForward: () => store.getState().bringForward(),
+      onSendBackward: () => store.getState().sendBackward(),
+      onBringToFront: () => store.getState().bringToFront(),
+      onSendToBack: () => store.getState().sendToBack(),
+      onLockToggle: lockToggle,
+      onHideToggle: hideToggle,
+      onRotate: (deg) => store.getState().setRotationAll(deg),
+    }),
+    [
+      navigate, saveAs, renameTemplate, duplicateTemplate, exportTemplate, importTemplate,
+      recent, templateId, findObject, replaceDynamic, zoomToFit, insertAtCenter, insertDynamic,
+      lockToggle, hideToggle, store,
+      showRulers, showGuides, showProperties, showLayers, showStatusBar,
+    ],
+  );
+
   // Keyboard shortcuts
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -257,33 +504,20 @@ function DesignerPage() {
       const inField = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
       const meta = e.ctrlKey || e.metaKey;
 
-      if (meta && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        doSave();
-        return;
-      }
-      if (meta && e.key.toLowerCase() === "z" && !e.shiftKey) {
-        e.preventDefault();
-        store.getState().undo();
-        return;
-      }
+      if (meta && e.key.toLowerCase() === "s" && e.shiftKey) { e.preventDefault(); saveAs(); return; }
+      if (meta && e.key.toLowerCase() === "s") { e.preventDefault(); doSave(); return; }
+      if (meta && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); store.getState().undo(); return; }
       if (meta && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) {
-        e.preventDefault();
-        store.getState().redo();
-        return;
+        e.preventDefault(); store.getState().redo(); return;
       }
+      if (meta && e.key.toLowerCase() === "n") { e.preventDefault(); navigate({ to: "/templates" }); return; }
+      if (meta && e.key.toLowerCase() === "o") { e.preventDefault(); navigate({ to: "/templates" }); return; }
+      if (meta && e.key.toLowerCase() === "f") { e.preventDefault(); findObject(); return; }
       if (inField) return;
-      if (meta && e.shiftKey && e.key.toLowerCase() === "g") {
-        e.preventDefault();
-        store.getState().ungroup();
-        return;
-      }
-      if (meta && e.key.toLowerCase() === "g") {
-        e.preventDefault();
-        store.getState().group();
-        return;
-      }
+      if (meta && e.shiftKey && e.key.toLowerCase() === "g") { e.preventDefault(); store.getState().ungroup(); return; }
+      if (meta && e.key.toLowerCase() === "g") { e.preventDefault(); store.getState().group(); return; }
       if (meta && e.key.toLowerCase() === "a") { e.preventDefault(); store.getState().selectAll(); return; }
+      if (meta && e.key.toLowerCase() === "x") { e.preventDefault(); store.getState().cut(); return; }
       if (meta && e.key.toLowerCase() === "c") { e.preventDefault(); store.getState().copy(); return; }
       if (meta && e.key.toLowerCase() === "v") { e.preventDefault(); store.getState().paste(); return; }
       if (meta && e.key.toLowerCase() === "d") { e.preventDefault(); store.getState().duplicateSelected(); return; }
@@ -307,7 +541,7 @@ function DesignerPage() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doSave, store]);
+  }, [doSave, saveAs, findObject, store, navigate]);
 
   // Warn on unload if dirty
   useEffect(() => {
@@ -344,9 +578,21 @@ function DesignerPage() {
   const t = templateQ.data;
   const widthMm = Number(t.label_width_mm);
   const heightMm = Number(t.label_height_mm);
+  const propertyPanelVisible = showProperties || showLayers;
 
   return (
     <div className="h-[calc(100vh-104px)] flex flex-col bg-slate-100">
+      <input
+        ref={importRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleImportFile(f);
+          e.target.value = "";
+        }}
+      />
       <Ribbon
         zoom={zoom}
         onZoomIn={() => zoomStep(1)}
@@ -371,8 +617,10 @@ function DesignerPage() {
         onUngroup={() => store.getState().ungroup()}
         onCopyStyle={() => store.getState().copyStyle()}
         onPasteStyle={() => store.getState().pasteStyle()}
+        onDuplicate={() => store.getState().duplicateSelected()}
         saving={saving}
         dirty={dirty}
+        menu={menu}
       />
       <div className="flex-1 min-h-0 flex">
         <Toolbox active={tool} onSelect={setTool} />
@@ -389,18 +637,35 @@ function DesignerPage() {
           onMouseMoveMm={setMouse}
           onZoomStep={zoomStep}
           onViewportChange={setViewport}
+          showRulers={showRulers}
+          showGuides={showGuides}
         />
-        <PropertyPanel />
+        {propertyPanelVisible && (
+          <PropertyPanel />
+        )}
       </div>
-      <StatusBar
-        templateName={t.template_name}
-        widthMm={widthMm}
-        heightMm={heightMm}
-        zoom={zoom}
-        mouse={mouse}
-        snap={snap}
-        grid={grid}
-      />
+      {showStatusBar && (
+        <StatusBar
+          templateName={t.template_name}
+          widthMm={widthMm}
+          heightMm={heightMm}
+          zoom={zoom}
+          mouse={mouse}
+          snap={snap}
+          grid={grid}
+        />
+      )}
+
+      {userId && (
+        <TemplateFormDialog
+          open={propsOpen}
+          onOpenChange={setPropsOpen}
+          mode="edit"
+          userId={userId}
+          initial={t as TemplateRow}
+          onSaved={() => { setPropsOpen(false); templateQ.refetch(); }}
+        />
+      )}
     </div>
   );
 }
