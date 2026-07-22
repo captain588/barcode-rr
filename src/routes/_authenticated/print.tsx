@@ -142,6 +142,8 @@ function PrintWorkspace() {
   const [labelsPerProduct, setLabelsPerProduct] = useState(1);
   const [startSerial, setStartSerial] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [sheetPreviewOpen, setSheetPreviewOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [queue, setQueue] = useState<PrintJob[]>([]);
 
   // Product list
