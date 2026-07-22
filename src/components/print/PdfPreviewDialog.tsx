@@ -1,21 +1,23 @@
 // Professional PDF Preview Dialog.
-// Displays a vector PDF via a blob URL inside an iframe. The caller MUST
-// pass a pre-built Blob (application/pdf) — jsPDF's `output()` is not
-// idempotent, so producing the Blob multiple times corrupts the stream.
-// Preview, Download, and Print all reuse the exact same Blob instance.
+// Renders the PDF via pdf.js (canvas) instead of an <iframe src="blob:…">.
+// The Lovable preview / many production hosts embed the app inside a
+// sandboxed parent frame; Chrome then blocks child iframes that navigate to
+// blob: PDFs with "This page has been blocked by Chrome". Rendering to
+// <canvas> sidesteps that entirely and works identically in Chrome, Edge,
+// and Firefox.
+//
+// The caller MUST pass a pre-built Blob (application/pdf) — jsPDF's
+// `output()` is not idempotent, so producing the Blob multiple times
+// corrupts the stream. Preview, Download, Print, and Open-in-new-tab all
+// reuse the exact same Blob instance.
 
-import { useEffect, useMemo, useRef } from "react";
-import { Download, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, ExternalLink, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useState } from "react";
+import { PdfJsViewer } from "./PdfJsViewer";
 
 export type PdfPreviewInfo = {
   paperSize: string;
