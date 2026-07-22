@@ -175,9 +175,7 @@ function drawLabel(
       const a = cos, b = sin, c = -sin, d = cos;
       const e = cx - cx * cos + cy * sin;
       const f = cy - cx * sin - cy * cos;
-      // @ts-expect-error - Matrix is a runtime helper on jsPDF
       const M = new doc.Matrix(a, b, c, d, e, f);
-      // @ts-expect-error - available in jsPDF advanced API
       doc.setCurrentTransformationMatrix(M);
     }
 
@@ -406,9 +404,7 @@ function drawBarcode(
     const a = cos, b = sin, c = -sin, d = cos;
     const e = cx - cx * cos + cy * sin;
     const f = cy - cx * sin - cy * cos;
-    // @ts-expect-error - Matrix runtime
     const M = new doc.Matrix(a, b, c, d, e, f);
-    // @ts-expect-error - advanced API
     doc.setCurrentTransformationMatrix(M);
   }
 
