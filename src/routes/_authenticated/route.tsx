@@ -59,7 +59,7 @@ const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, enabled: true },
   { to: "/products", label: "Products", icon: Package, enabled: true },
   { to: "/templates", label: "Label Designer", icon: PenTool, enabled: true },
-  { to: "/print", label: "Print", icon: Printer, enabled: false, build: "Build 04" },
+  { to: "/print", label: "Print", icon: Printer, enabled: true },
   { to: "/settings", label: "Settings", icon: SettingsIcon, enabled: false, build: "Later" },
 ];
 
@@ -327,6 +327,14 @@ function CommandPalette({
             }}
           >
             <PenTool className="mr-2 h-4 w-4" /> Label Designer
+          </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              navigate({ to: "/print" });
+            }}
+          >
+            <Printer className="mr-2 h-4 w-4" /> Print
           </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Coming soon">
