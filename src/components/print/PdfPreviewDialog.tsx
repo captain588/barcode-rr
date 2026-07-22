@@ -1,12 +1,10 @@
 // Professional PDF Preview Dialog.
-// Displays a vector PDF via a blob URL inside an iframe. The iframe uses the
-// browser's native PDF viewer (which provides pixel-perfect vector rendering
-// and its own zoom/scroll). We add our own toolbar for Download, Print, and
-// quick zoom presets (via #zoom= URL fragment supported by Chromium/Edge PDF
-// viewers).
+// Displays a vector PDF via a blob URL inside an iframe. The caller MUST
+// pass a pre-built Blob (application/pdf) — jsPDF's `output()` is not
+// idempotent, so producing the Blob multiple times corrupts the stream.
+// Preview, Download, and Print all reuse the exact same Blob instance.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { jsPDF } from "jspdf";
+import { useEffect, useMemo, useRef } from "react";
 import { Download, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
 
 import {
@@ -17,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useState } from "react";
 
 export type PdfPreviewInfo = {
   paperSize: string;
@@ -40,7 +39,7 @@ export type PdfDebugInfo = {
 export function PdfPreviewDialog({
   open,
   onOpenChange,
-  doc,
+  blob,
   info,
   fileName,
   error,
@@ -48,7 +47,7 @@ export function PdfPreviewDialog({
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  doc: jsPDF | null;
+  blob: Blob | null;
   info: PdfPreviewInfo | null;
   fileName: string;
   error?: string | null;
@@ -58,10 +57,12 @@ export function PdfPreviewDialog({
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const blobUrl = useMemo(() => {
-    if (!doc) return "";
-    const blob = doc.output("blob");
-    return URL.createObjectURL(blob);
-  }, [doc]);
+    if (!blob) return "";
+    // Ensure correct MIME even if the source Blob lacks a type.
+    const pdfBlob =
+      blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+    return URL.createObjectURL(pdfBlob);
+  }, [blob]);
 
   useEffect(() => {
     return () => {
@@ -72,8 +73,13 @@ export function PdfPreviewDialog({
   const src = blobUrl ? `${blobUrl}#zoom=${zoom}&toolbar=0&navpanes=0` : "";
 
   function download() {
-    if (!doc) return;
-    doc.save(fileName);
+    if (!blobUrl) return;
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   function printPdf() {
@@ -86,6 +92,7 @@ export function PdfPreviewDialog({
       console.error(e);
     }
   }
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -136,10 +143,10 @@ export function PdfPreviewDialog({
           )}
 
           <div className="ml-auto flex items-center gap-1">
-            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={download} disabled={!doc}>
+            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={download} disabled={!blob}>
               <Download className="h-3.5 w-3.5" /> Download PDF
             </Button>
-            <Button size="sm" className="h-8 gap-1.5" onClick={printPdf} disabled={!doc}>
+            <Button size="sm" className="h-8 gap-1.5" onClick={printPdf} disabled={!blob}>
               <Printer className="h-3.5 w-3.5" /> Print
             </Button>
             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => onOpenChange(false)}>
