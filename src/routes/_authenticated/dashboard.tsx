@@ -116,7 +116,7 @@ function DashboardPage() {
               icon={Plus}
               label="Add Product"
               hint="Create master product data"
-              onClick={() => notAvailable("Add Product", "Build 02")}
+              onClick={() => navigate({ to: "/products" })}
             />
             <QuickAction
               icon={PenTool}
