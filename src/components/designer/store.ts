@@ -205,8 +205,9 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     const s = get();
     const obj = s.objects.find((o) => o.id === id);
     if (!obj) return;
-    const groupMembers = obj.groupId
-      ? s.objects.filter((o) => o.groupId === obj.groupId).map((o) => o.id)
+    const outer = outerGroup(obj.groupId);
+    const groupMembers = outer
+      ? s.objects.filter((o) => outerGroup(o.groupId) === outer).map((o) => o.id)
       : [id];
     if (additive) {
       const cur = new Set(s.selectedIds);
@@ -224,10 +225,12 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     const ids = new Set(s.selectedIds);
     const groups = new Set<string>();
     s.objects.forEach((o) => {
-      if (ids.has(o.id) && o.groupId) groups.add(o.groupId);
+      const outer = outerGroup(o.groupId);
+      if (ids.has(o.id) && outer) groups.add(outer);
     });
     s.objects.forEach((o) => {
-      if (o.groupId && groups.has(o.groupId)) ids.add(o.id);
+      const outer = outerGroup(o.groupId);
+      if (outer && groups.has(outer)) ids.add(o.id);
     });
     set({ selectedIds: Array.from(ids) });
   },
