@@ -897,7 +897,7 @@ function PrintWorkspace() {
         </aside>
 
         {/* CENTER PANEL — Preview */}
-        <section className="bg-slate-100 min-h-0 overflow-auto flex items-center justify-center p-6">
+        <section className="bg-slate-100 lg:min-h-0 lg:overflow-auto flex items-center justify-center p-6 min-h-[400px]">
           {!selected ? (
             <EmptyState
               icon={Package}
