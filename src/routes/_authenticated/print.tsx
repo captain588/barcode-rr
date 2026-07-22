@@ -470,7 +470,22 @@ function PrintWorkspace() {
         product: bound,
         productName: selected.model_name,
         totalLabels,
+        calibration: activePrinter
+          ? {
+              hOffsetMm: Number(activePrinter.h_offset_mm) || 0,
+              vOffsetMm: Number(activePrinter.v_offset_mm) || 0,
+              scale: Number(activePrinter.scale) || 1,
+            }
+          : undefined,
+        settings: {
+          copies: settingsCopies,
+          autoRotate,
+          orientation: orientationPref,
+          fitPage: printMode === "fit",
+          collate,
+        },
       });
+
       // IMPORTANT: jsPDF's `output()` is NOT idempotent — each call mutates
       // internal xref/offset state, corrupting subsequent invocations. Produce
       // the Blob exactly ONCE and reuse it for preview, download, and print.
