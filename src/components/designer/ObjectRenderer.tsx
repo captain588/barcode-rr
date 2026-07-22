@@ -1,0 +1,185 @@
+import { useEffect, useRef } from "react";
+import JsBarcode from "jsbarcode";
+import QRCode from "qrcode";
+import type {
+  BarcodeProps,
+  DesignObject,
+  DynamicProps,
+  ImageProps,
+  QrProps,
+  ShapeProps,
+  TextProps,
+} from "./types";
+
+export function ObjectRenderer({ obj }: { obj: DesignObject }) {
+  switch (obj.type) {
+    case "barcode":
+      return <BarcodeRender props={obj.props as unknown as BarcodeProps} w={obj.w} h={obj.h} />;
+    case "qr":
+      return <QrRender props={obj.props as unknown as QrProps} />;
+    case "text":
+    case "dynamic":
+      return <TextRender props={obj.props as unknown as TextProps | DynamicProps} />;
+    case "rect":
+      return <RectRender props={obj.props as unknown as ShapeProps} />;
+    case "line":
+      return <LineRender props={obj.props as unknown as ShapeProps} />;
+    case "circle":
+      return <CircleRender props={obj.props as unknown as ShapeProps} />;
+    case "image":
+    case "logo":
+      return <ImageRender props={obj.props as unknown as ImageProps} />;
+  }
+}
+
+function BarcodeRender({
+  props,
+  w,
+  h,
+}: {
+  props: BarcodeProps;
+  w: number;
+  h: number;
+}) {
+  const ref = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    try {
+      JsBarcode(ref.current, props.value || " ", {
+        format: props.symbology || "CODE128",
+        displayValue: props.humanReadable && props.textPosition !== "none",
+        textPosition: props.textPosition === "top" ? "top" : "bottom",
+        margin: 0,
+        width: Math.max(1, props.barWidth || 2),
+        height: 60,
+        fontSize: 14,
+        background: "transparent",
+      });
+    } catch {
+      const svg = ref.current;
+      svg.innerHTML =
+        '<text x="4" y="14" font-size="10" fill="#dc2626">Invalid barcode</text>';
+    }
+  }, [props.value, props.symbology, props.humanReadable, props.textPosition, props.barWidth, w, h]);
+
+  return (
+    <svg
+      ref={ref}
+      style={{ width: "100%", height: "100%", display: "block" }}
+      preserveAspectRatio="none"
+    />
+  );
+}
+
+function QrRender({ props }: { props: QrProps }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    QRCode.toString(
+      props.value || " ",
+      { type: "svg", errorCorrectionLevel: props.ecc || "M", margin: 0 },
+      (_e, svg) => {
+        if (ref.current) ref.current.innerHTML = svg || "";
+        const s = ref.current?.querySelector("svg");
+        if (s) {
+          s.setAttribute("width", "100%");
+          s.setAttribute("height", "100%");
+          s.style.display = "block";
+        }
+      },
+    );
+  }, [props.value, props.ecc]);
+  return <div ref={ref} style={{ width: "100%", height: "100%" }} />;
+}
+
+function TextRender({ props }: { props: TextProps | DynamicProps }) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        fontFamily: props.fontFamily,
+        fontSize: `${props.fontSize}pt`,
+        fontWeight: props.bold ? 700 : 400,
+        fontStyle: props.italic ? "italic" : "normal",
+        textDecoration: props.underline ? "underline" : "none",
+        textAlign: props.align,
+        color: props.color,
+        display: "flex",
+        alignItems: "center",
+        justifyContent:
+          props.align === "center" ? "center" : props.align === "right" ? "flex-end" : "flex-start",
+        overflow: "hidden",
+        whiteSpace: "nowrap",
+        lineHeight: 1,
+      }}
+    >
+      {props.text || ""}
+    </div>
+  );
+}
+
+function RectRender({ props }: { props: ShapeProps }) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        border: `${Math.max(0.5, props.strokeWidth * 3.78)}px solid ${props.strokeColor}`,
+        backgroundColor:
+          props.fillColor && props.fillColor !== "transparent" ? props.fillColor : "transparent",
+        boxSizing: "border-box",
+      }}
+    />
+  );
+}
+
+function LineRender({ props }: { props: ShapeProps }) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        backgroundColor: props.strokeColor,
+      }}
+    />
+  );
+}
+
+function CircleRender({ props }: { props: ShapeProps }) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        borderRadius: "50%",
+        border: `${Math.max(0.5, props.strokeWidth * 3.78)}px solid ${props.strokeColor}`,
+        backgroundColor:
+          props.fillColor && props.fillColor !== "transparent" ? props.fillColor : "transparent",
+        boxSizing: "border-box",
+      }}
+    />
+  );
+}
+
+function ImageRender({ props }: { props: ImageProps }) {
+  if (!props.src) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-slate-100 text-[9px] text-slate-500 border border-dashed border-slate-300">
+        No image
+      </div>
+    );
+  }
+  return (
+    <img
+      src={props.src}
+      alt=""
+      draggable={false}
+      style={{
+        width: "100%",
+        height: "100%",
+        objectFit: props.fit === "stretch" ? "fill" : props.fit,
+      }}
+    />
+  );
+}

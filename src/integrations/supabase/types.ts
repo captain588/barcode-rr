@@ -182,6 +182,71 @@ export type Database = {
         }
         Relationships: []
       }
+      template_objects: {
+        Row: {
+          created_at: string
+          height_mm: number
+          id: string
+          layer_order: number
+          locked: boolean
+          object_type: string
+          opacity: number
+          properties: Json
+          rotation: number
+          template_id: string
+          updated_at: string
+          user_id: string
+          visible: boolean
+          width_mm: number
+          x_mm: number
+          y_mm: number
+        }
+        Insert: {
+          created_at?: string
+          height_mm?: number
+          id?: string
+          layer_order?: number
+          locked?: boolean
+          object_type: string
+          opacity?: number
+          properties?: Json
+          rotation?: number
+          template_id: string
+          updated_at?: string
+          user_id: string
+          visible?: boolean
+          width_mm?: number
+          x_mm?: number
+          y_mm?: number
+        }
+        Update: {
+          created_at?: string
+          height_mm?: number
+          id?: string
+          layer_order?: number
+          locked?: boolean
+          object_type?: string
+          opacity?: number
+          properties?: Json
+          rotation?: number
+          template_id?: string
+          updated_at?: string
+          user_id?: string
+          visible?: boolean
+          width_mm?: number
+          x_mm?: number
+          y_mm?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "template_objects_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "label_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

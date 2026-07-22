@@ -31,19 +31,19 @@ export type ToolId =
   | "line"
   | "circle";
 
-type Tool = { id: ToolId; label: string; icon: LucideIcon; disabled?: boolean };
+type Tool = { id: ToolId; label: string; icon: LucideIcon };
 
 const TOOLS: Tool[] = [
-  { id: "pointer", label: "Pointer", icon: MousePointer2 },
-  { id: "barcode", label: "Barcode", icon: Barcode, disabled: true },
-  { id: "qr", label: "QR Code", icon: QrCode, disabled: true },
-  { id: "text", label: "Text", icon: Type, disabled: true },
-  { id: "dynamic", label: "Dynamic Text", icon: Braces, disabled: true },
-  { id: "image", label: "Image", icon: ImageIcon, disabled: true },
-  { id: "logo", label: "Logo", icon: Sparkles, disabled: true },
-  { id: "rect", label: "Rectangle", icon: Square, disabled: true },
-  { id: "line", label: "Line", icon: Minus, disabled: true },
-  { id: "circle", label: "Circle", icon: Circle, disabled: true },
+  { id: "pointer", label: "Pointer" , icon: MousePointer2 },
+  { id: "barcode", label: "Barcode", icon: Barcode },
+  { id: "qr", label: "QR Code", icon: QrCode },
+  { id: "text", label: "Text", icon: Type },
+  { id: "dynamic", label: "Dynamic Text", icon: Braces },
+  { id: "image", label: "Image", icon: ImageIcon },
+  { id: "logo", label: "Logo", icon: Sparkles },
+  { id: "rect", label: "Rectangle", icon: Square },
+  { id: "line", label: "Line", icon: Minus },
+  { id: "circle", label: "Circle", icon: Circle },
 ];
 
 type Props = {
@@ -62,23 +62,18 @@ export function Toolbox({ active, onSelect }: Props) {
             <Tooltip key={t.id}>
               <TooltipTrigger asChild>
                 <button
-                  onClick={() => !t.disabled && onSelect(t.id)}
-                  disabled={t.disabled}
+                  onClick={() => onSelect(t.id)}
                   className={cn(
                     "h-9 w-9 rounded-md flex items-center justify-center border transition-colors",
                     isActive
                       ? "bg-primary text-primary-foreground border-primary shadow-sm"
                       : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                    t.disabled && "opacity-40 cursor-not-allowed hover:bg-white",
                   )}
                 >
                   <Icon className="h-4 w-4" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="right">
-                {t.label}
-                {t.disabled ? " (Build 04B)" : ""}
-              </TooltipContent>
+              <TooltipContent side="right">{t.label}</TooltipContent>
             </Tooltip>
           );
         })}

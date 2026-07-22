@@ -35,6 +35,14 @@ type Props = {
   onToggleGrid: (v: boolean) => void;
   onToggleSnap: (v: boolean) => void;
   onBack: () => void;
+  onSave?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onCopy?: () => void;
+  onPaste?: () => void;
+  onDelete?: () => void;
+  saving?: boolean;
+  dirty?: boolean;
 };
 
 const TABS = ["File", "Edit", "View", "Insert", "Arrange"] as const;
@@ -49,6 +57,14 @@ export function Ribbon({
   onToggleGrid,
   onToggleSnap,
   onBack,
+  onSave,
+  onUndo,
+  onRedo,
+  onCopy,
+  onPaste,
+  onDelete,
+  saving,
+  dirty,
 }: Props) {
   return (
     <TooltipProvider delayDuration={150}>
@@ -75,18 +91,18 @@ export function Ribbon({
           <Group>
             <RibBtn icon={FilePlus2} label="New" onClick={onBack} />
             <RibBtn icon={FolderOpen} label="Open" onClick={onBack} />
-            <RibBtn icon={Save} label="Save" disabled hint="Available in Build 04B" />
+            <RibBtn icon={Save} label={saving ? "Saving…" : dirty ? "Save*" : "Save"} onClick={onSave} disabled={saving} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={Undo2} label="Undo" disabled hint="Build 04B" />
-            <RibBtn icon={Redo2} label="Redo" disabled hint="Build 04B" />
+            <RibBtn icon={Undo2} label="Undo" onClick={onUndo} />
+            <RibBtn icon={Redo2} label="Redo" onClick={onRedo} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={Copy} label="Copy" disabled hint="Build 04B" />
-            <RibBtn icon={ClipboardPaste} label="Paste" disabled hint="Build 04B" />
-            <RibBtn icon={Trash2} label="Delete" disabled hint="Build 04B" />
+            <RibBtn icon={Copy} label="Copy" onClick={onCopy} />
+            <RibBtn icon={ClipboardPaste} label="Paste" onClick={onPaste} />
+            <RibBtn icon={Trash2} label="Delete" onClick={onDelete} />
           </Group>
           <Sep />
           <Group>
