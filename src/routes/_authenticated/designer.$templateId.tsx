@@ -590,6 +590,14 @@ function DesignerPage() {
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
         if (!store.getState().selectedIds.length) return;
         e.preventDefault();
+        if (e.altKey) {
+          const mode = alignToCanvas ? "canvas" : "first";
+          if (e.key === "ArrowLeft") store.getState().align("left", mode);
+          else if (e.key === "ArrowRight") store.getState().align("right", mode);
+          else if (e.key === "ArrowUp") store.getState().align("top", mode);
+          else store.getState().align("bottom", mode);
+          return;
+        }
         const step = e.shiftKey ? 10 : 1;
         const mmStep = step / BASE_PX_PER_MM;
         const dx = e.key === "ArrowLeft" ? -mmStep : e.key === "ArrowRight" ? mmStep : 0;
@@ -600,7 +608,7 @@ function DesignerPage() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doSave, saveAs, findObject, store, navigate]);
+  }, [doSave, saveAs, findObject, store, navigate, alignToCanvas]);
 
   // Warn on unload if dirty
   useEffect(() => {
