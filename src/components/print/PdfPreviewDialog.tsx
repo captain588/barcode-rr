@@ -29,18 +29,30 @@ export type PdfPreviewInfo = {
   productName: string;
 };
 
+export type PdfDebugInfo = {
+  renderMs: number;
+  objectCount: number;
+  barcodeCount: number;
+  pageCount: number;
+  byteSize: number;
+};
+
 export function PdfPreviewDialog({
   open,
   onOpenChange,
   doc,
   info,
   fileName,
+  error,
+  debug,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   doc: jsPDF | null;
   info: PdfPreviewInfo | null;
   fileName: string;
+  error?: string | null;
+  debug?: PdfDebugInfo | null;
 }) {
   const [zoom, setZoom] = useState<string>("page-fit");
   const iframeRef = useRef<HTMLIFrameElement>(null);
