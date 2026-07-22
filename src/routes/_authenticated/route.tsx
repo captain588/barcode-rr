@@ -320,6 +320,14 @@ function CommandPalette({
           >
             <Package className="mr-2 h-4 w-4" /> Products
           </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              navigate({ to: "/templates" });
+            }}
+          >
+            <PenTool className="mr-2 h-4 w-4" /> Label Designer
+          </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Coming soon">
           {NAV.filter((n) => !n.enabled).map((n) => (
