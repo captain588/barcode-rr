@@ -328,6 +328,14 @@ function CommandPalette({
           >
             <PenTool className="mr-2 h-4 w-4" /> Label Designer
           </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              navigate({ to: "/print" });
+            }}
+          >
+            <Printer className="mr-2 h-4 w-4" /> Print
+          </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Coming soon">
           {NAV.filter((n) => !n.enabled).map((n) => (
