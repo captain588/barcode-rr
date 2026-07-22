@@ -10,6 +10,7 @@ import type {
   ShapeProps,
   TextProps,
 } from "./types";
+import { renderSampleText } from "./sampleData";
 
 export function ObjectRenderer({ obj }: { obj: DesignObject }) {
   switch (obj.type) {
@@ -18,8 +19,9 @@ export function ObjectRenderer({ obj }: { obj: DesignObject }) {
     case "qr":
       return <QrRender props={obj.props as unknown as QrProps} />;
     case "text":
+      return <TextRender props={obj.props as unknown as TextProps} />;
     case "dynamic":
-      return <TextRender props={obj.props as unknown as TextProps | DynamicProps} />;
+      return <TextRender props={obj.props as unknown as DynamicProps} dynamic />;
     case "rect":
       return <RectRender props={obj.props as unknown as ShapeProps} />;
     case "line":
@@ -115,7 +117,15 @@ function QrRender({ props }: { props: QrProps }) {
   return <div ref={ref} style={{ width: "100%", height: "100%" }} />;
 }
 
-function TextRender({ props }: { props: TextProps | DynamicProps }) {
+function TextRender({
+  props,
+  dynamic,
+}: {
+  props: TextProps | DynamicProps;
+  dynamic?: boolean;
+}) {
+  const raw = props.text || "";
+  const shown = dynamic ? renderSampleText(raw) : raw;
   return (
     <div
       style={{
@@ -135,9 +145,11 @@ function TextRender({ props }: { props: TextProps | DynamicProps }) {
         overflow: "hidden",
         whiteSpace: "nowrap",
         lineHeight: 1,
+        outline: dynamic ? "1px dashed rgba(59,130,246,0.35)" : undefined,
+        outlineOffset: -1,
       }}
     >
-      {props.text || ""}
+      {shown}
     </div>
   );
 }
