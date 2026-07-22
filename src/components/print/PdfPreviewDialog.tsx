@@ -185,6 +185,9 @@ export function PdfPreviewDialog({
           )}
 
           <div className="ml-auto flex items-center gap-1">
+            <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={openInNewTab} disabled={!blob}>
+              <ExternalLink className="h-3.5 w-3.5" /> Open
+            </Button>
             <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={download} disabled={!blob}>
               <Download className="h-3.5 w-3.5" /> Download PDF
             </Button>
@@ -197,21 +200,15 @@ export function PdfPreviewDialog({
           </div>
         </div>
 
-        {/* Viewer */}
+        {/* Viewer — pdf.js canvas, works inside sandboxed parent frames */}
         <div className="flex-1 min-h-0 bg-slate-200 relative">
           {error ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-6 text-center">
               <div className="text-sm font-semibold text-red-700">PDF Generation Failed</div>
               <div className="text-xs text-red-600 max-w-lg break-words font-mono">{error}</div>
             </div>
-          ) : src ? (
-            <iframe
-              ref={iframeRef}
-              key={src}
-              src={src}
-              title="PDF preview"
-              className="w-full h-full border-0 bg-white"
-            />
+          ) : blob ? (
+            <PdfJsViewer blob={blob} zoom={zoom} />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-sm text-muted-foreground">
               Generating vector PDF…
