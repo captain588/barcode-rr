@@ -170,12 +170,42 @@ function NumField({
 function BarcodeSection({ obj, onChange }: { obj: DesignObject; onChange: (p: Partial<BarcodeProps>) => void }) {
   const p = obj.props as unknown as BarcodeProps;
   const orientation = (p.orientation ?? 0) as 0 | 90 | 180 | 270;
+  const bound = !!p.boundToProduct;
+  const product = useProductBinding((s) => s.product);
+  const source: "manual" | "product" = bound ? "product" : "manual";
   return (
     <Section title="Barcode">
       <div>
-        <Label className="text-[10px] text-slate-500">Value</Label>
-        <Input className="h-7 text-xs" value={p.value} onChange={(e) => onChange({ value: e.target.value })} />
+        <Label className="text-[10px] text-slate-500">Barcode Source</Label>
+        <Select
+          value={source}
+          onValueChange={(v) => onChange({ boundToProduct: v === "product" })}
+        >
+          <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="manual" className="text-xs">Manual</SelectItem>
+            <SelectItem value="product" className="text-xs">Product Barcode</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
+      {bound ? (
+        <div>
+          <Label className="text-[10px] text-slate-500">Product Barcode</Label>
+          <Input
+            className="h-7 text-xs font-mono"
+            readOnly
+            value={product?.barcode ?? "(no product selected)"}
+          />
+          <div className="text-[10px] text-slate-500 mt-1">
+            Automatically uses the currently selected product's barcode.
+          </div>
+        </div>
+      ) : (
+        <div>
+          <Label className="text-[10px] text-slate-500">Value</Label>
+          <Input className="h-7 text-xs" value={p.value} onChange={(e) => onChange({ value: e.target.value })} />
+        </div>
+      )}
       <div>
         <Label className="text-[10px] text-slate-500">Symbology</Label>
         <Select value={p.symbology} onValueChange={(v) => onChange({ symbology: v })}>
@@ -259,14 +289,63 @@ function QrSection({ obj, onChange }: { obj: DesignObject; onChange: (p: Record<
   );
 }
 
-function TextSection({ obj, onChange }: { obj: DesignObject; onChange: (p: Partial<TextProps>) => void }) {
-  const p = obj.props as unknown as TextProps;
+function TextSection({
+  obj,
+  onChange,
+  onSwitchToStatic,
+  onSwitchToField,
+}: {
+  obj: DesignObject;
+  onChange: (p: Partial<TextProps>) => void;
+  onSwitchToStatic: () => void;
+  onSwitchToField: (fieldKey: string) => void;
+}) {
+  const p = obj.props as unknown as TextProps & Partial<DynamicProps>;
+  const isField = obj.type === "dynamic";
+  const contentType: "static" | "field" = isField ? "field" : "static";
+  const currentField = (p.field ?? "") as string;
   return (
     <Section title="Text">
       <div>
-        <Label className="text-[10px] text-slate-500">Content</Label>
-        <Input className="h-7 text-xs" value={p.text} onChange={(e) => onChange({ text: e.target.value })} />
+        <Label className="text-[10px] text-slate-500">Content Type</Label>
+        <Select
+          value={contentType}
+          onValueChange={(v) => {
+            if (v === "static") onSwitchToStatic();
+            else onSwitchToField(currentField || "model_name");
+          }}
+        >
+          <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="static" className="text-xs">Static Text</SelectItem>
+            <SelectItem value="field" className="text-xs">Product Field</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
+      {isField ? (
+        <div>
+          <Label className="text-[10px] text-slate-500">Product Field</Label>
+          <Select
+            value={currentField || undefined}
+            onValueChange={(v) => onSwitchToField(v)}
+          >
+            <SelectTrigger className="h-7 text-xs"><SelectValue placeholder="Select field" /></SelectTrigger>
+            <SelectContent className="max-h-72 overflow-auto">
+              {DYNAMIC_FIELDS.map((f) => (
+                <SelectItem key={f.key} value={f.key} className="text-xs">
+                  {f.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="text-[10px] text-slate-500 mt-1 font-mono">{p.text}</div>
+        </div>
+      ) : (
+        <div>
+          <Label className="text-[10px] text-slate-500">Content</Label>
+          <Input className="h-7 text-xs" value={p.text} onChange={(e) => onChange({ text: e.target.value })} />
+        </div>
+      )}
       <Row>
         <NumField label="Font Size" value={p.fontSize} step={1} min={4} onChange={(v) => onChange({ fontSize: v })} suffix="pt" />
         <div>
