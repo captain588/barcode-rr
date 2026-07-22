@@ -12,6 +12,7 @@ import {
   ScanBarcode,
   Search,
   User as UserIcon,
+  LayoutGrid,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
