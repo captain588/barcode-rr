@@ -29,18 +29,30 @@ export type PdfPreviewInfo = {
   productName: string;
 };
 
+export type PdfDebugInfo = {
+  renderMs: number;
+  objectCount: number;
+  barcodeCount: number;
+  pageCount: number;
+  byteSize: number;
+};
+
 export function PdfPreviewDialog({
   open,
   onOpenChange,
   doc,
   info,
   fileName,
+  error,
+  debug,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   doc: jsPDF | null;
   info: PdfPreviewInfo | null;
   fileName: string;
+  error?: string | null;
+  debug?: PdfDebugInfo | null;
 }) {
   const [zoom, setZoom] = useState<string>("page-fit");
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -137,8 +149,13 @@ export function PdfPreviewDialog({
         </div>
 
         {/* Viewer */}
-        <div className="flex-1 min-h-0 bg-slate-200">
-          {src ? (
+        <div className="flex-1 min-h-0 bg-slate-200 relative">
+          {error ? (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-6 text-center">
+              <div className="text-sm font-semibold text-red-700">PDF Generation Failed</div>
+              <div className="text-xs text-red-600 max-w-lg break-words font-mono">{error}</div>
+            </div>
+          ) : src ? (
             <iframe
               ref={iframeRef}
               key={src}
@@ -148,7 +165,16 @@ export function PdfPreviewDialog({
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-sm text-muted-foreground">
-              Generating PDF…
+              Generating vector PDF…
+            </div>
+          )}
+
+          {import.meta.env.DEV && debug && !error && (
+            <div className="absolute bottom-2 right-2 rounded border bg-white/95 shadow-sm px-2.5 py-1.5 text-[10px] font-mono text-slate-700 leading-tight">
+              <div className="font-semibold text-slate-900 mb-0.5">DEBUG · Vector PDF</div>
+              <div>render: {debug.renderMs.toFixed(1)} ms</div>
+              <div>objects: {debug.objectCount} · barcodes: {debug.barcodeCount}</div>
+              <div>pages: {debug.pageCount} · size: {(debug.byteSize / 1024).toFixed(1)} KB</div>
             </div>
           )}
         </div>
