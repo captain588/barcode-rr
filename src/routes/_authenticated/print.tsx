@@ -770,7 +770,7 @@ function PrintWorkspace() {
       <PdfPreviewDialog
         open={pdfOpen}
         onOpenChange={setPdfOpen}
-        doc={pdfDoc}
+        blob={pdfBlob}
         info={pdfInfo}
         fileName={pdfFileName}
         error={pdfError}
