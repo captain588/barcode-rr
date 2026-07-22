@@ -172,6 +172,18 @@ function PrintWorkspace() {
     },
   });
 
+  const sheetsQ = useQuery({
+    queryKey: ["print_sheets"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("label_sheets")
+        .select("*")
+        .order("sheet_name");
+      if (error) throw error;
+      return (data ?? []) as SheetRow[];
+    },
+  });
+
   const profileQ = useQuery({
     queryKey: ["print_profile", selectedId],
     enabled: !!selectedId,
