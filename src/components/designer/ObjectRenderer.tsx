@@ -11,6 +11,7 @@ import type {
   TextProps,
 } from "./types";
 import { renderSampleText } from "./sampleData";
+import { useProductBinding } from "./productBinding";
 
 export function ObjectRenderer({ obj }: { obj: DesignObject }) {
   switch (obj.type) {
