@@ -375,19 +375,23 @@ export function DesignerCanvas({
 
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-slate-200">
-      <div className="flex">
-        <div
-          style={{ width: Ruler.THICKNESS, height: Ruler.THICKNESS }}
-          className="bg-slate-100 border-b border-r border-slate-200 shrink-0"
-        />
-        <div style={{ width: size.w, overflow: "hidden" }}>
-          <Ruler orientation="horizontal" length={size.w} pxPerMm={pxPerMm} originPx={origin.x} />
+      {showRulers && (
+        <div className="flex">
+          <div
+            style={{ width: Ruler.THICKNESS, height: Ruler.THICKNESS }}
+            className="bg-slate-100 border-b border-r border-slate-200 shrink-0"
+          />
+          <div style={{ width: size.w, overflow: "hidden" }}>
+            <Ruler orientation="horizontal" length={size.w} pxPerMm={pxPerMm} originPx={origin.x} />
+          </div>
         </div>
-      </div>
+      )}
       <div className="flex flex-1 min-h-0">
-        <div style={{ height: size.h, overflow: "hidden" }}>
-          <Ruler orientation="vertical" length={size.h} pxPerMm={pxPerMm} originPx={origin.y} />
-        </div>
+        {showRulers && (
+          <div style={{ height: size.h, overflow: "hidden" }}>
+            <Ruler orientation="vertical" length={size.h} pxPerMm={pxPerMm} originPx={origin.y} />
+          </div>
+        )}
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
@@ -460,10 +464,10 @@ export function DesignerCanvas({
                     />
                   )}
 
-                  {guides.v.map((g, i) => (
+                  {showGuides && guides.v.map((g, i) => (
                     <div key={`v${i}`} className="absolute top-0 bottom-0 w-px bg-fuchsia-500 pointer-events-none" style={{ left: g * pxPerMm }} />
                   ))}
-                  {guides.h.map((g, i) => (
+                  {showGuides && guides.h.map((g, i) => (
                     <div key={`h${i}`} className="absolute left-0 right-0 h-px bg-fuchsia-500 pointer-events-none" style={{ top: g * pxPerMm }} />
                   ))}
                 </div>
