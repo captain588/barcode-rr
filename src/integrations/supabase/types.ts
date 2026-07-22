@@ -44,6 +44,51 @@ export type Database = {
         }
         Relationships: []
       }
+      label_templates: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          label_height_mm: number
+          label_width_mm: number
+          linked_product_category: string | null
+          orientation: string
+          status: string
+          template_code: string
+          template_name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          label_height_mm?: number
+          label_width_mm?: number
+          linked_product_category?: string | null
+          orientation?: string
+          status?: string
+          template_code: string
+          template_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          label_height_mm?: number
+          label_width_mm?: number
+          linked_product_category?: string | null
+          orientation?: string
+          status?: string
+          template_code?: string
+          template_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       products: {
         Row: {
           barcode: string
@@ -143,6 +188,7 @@ export type Database = {
     }
     Functions: {
       next_product_code: { Args: { _user_id: string }; Returns: string }
+      next_template_code: { Args: { _user_id: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
