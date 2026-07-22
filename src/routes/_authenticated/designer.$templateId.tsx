@@ -92,6 +92,14 @@ function DesignerPage() {
 
   const store = useDesigner;
   const dirty = useDesigner((s) => s.dirty);
+  const selectionCount = useDesigner((s) => s.selectedIds.length);
+  const hasStyleClipboard = useDesigner((s) => s.styleClipboard !== null);
+  const [alignToCanvas, setAlignToCanvas] = useState<boolean>(() => {
+    try { return localStorage.getItem("designer:alignToCanvas") === "1"; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("designer:alignToCanvas", alignToCanvas ? "1" : "0"); } catch { /* noop */ }
+  }, [alignToCanvas]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? ""));
