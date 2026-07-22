@@ -32,78 +32,86 @@ export function PropertyPanel() {
 
   return (
     <aside className="w-64 shrink-0 border-l border-slate-200 bg-white flex flex-col">
-      <div className="px-3 py-2 border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        Properties
-      </div>
-
-      {!obj ? (
-        <div className="p-6 flex flex-col items-center justify-center text-center border-b border-slate-200">
-          <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center mb-2">
-            <MousePointer2 className="h-5 w-5 text-slate-400" />
-          </div>
-          <div className="text-sm font-medium text-slate-700">
-            {sel.length === 0 ? "No object selected" : `${sel.length} objects selected`}
-          </div>
-          <div className="text-xs text-slate-500 mt-1">
-            {sel.length === 0
-              ? "Click an object on the canvas to edit its properties."
-              : "Multi-select edits available in a future build."}
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 overflow-auto text-xs">
-          <Section title={`${obj.type.toUpperCase()} · Common`}>
-            <Row>
-              <NumField label="X" value={obj.x} onChange={(v) => { commit(); updateObject(obj.id, { x: v }); }} />
-              <NumField label="Y" value={obj.y} onChange={(v) => { commit(); updateObject(obj.id, { y: v }); }} />
-            </Row>
-            <Row>
-              <NumField label="W" value={obj.w} onChange={(v) => { commit(); updateObject(obj.id, { w: v }); }} />
-              <NumField label="H" value={obj.h} onChange={(v) => { commit(); updateObject(obj.id, { h: v }); }} />
-            </Row>
-            <Row>
-              <NumField label="Rotation" value={obj.rotation} onChange={(v) => { commit(); updateObject(obj.id, { rotation: v }); }} suffix="°" />
-              <NumField label="Opacity" value={obj.opacity} step={0.1} min={0} max={1} onChange={(v) => { commit(); updateObject(obj.id, { opacity: Math.max(0, Math.min(1, v)) }); }} />
-            </Row>
-            <div className="flex gap-1 mt-2">
-              {[0, 90, 180, 270].map((d) => (
-                <Button key={d} size="sm" variant="outline" className="h-7 px-2 text-[10px] flex-1"
-                  onClick={() => { commit(); updateObject(obj.id, { rotation: d }); }}>
-                  {d}°
-                </Button>
-              ))}
+      <Tabs defaultValue="props" className="flex flex-col flex-1 min-h-0">
+        <TabsList className="grid grid-cols-2 rounded-none border-b border-slate-200 bg-slate-50 h-9 shrink-0">
+          <TabsTrigger value="props" className="text-xs data-[state=active]:bg-white">Properties</TabsTrigger>
+          <TabsTrigger value="layers" className="text-xs data-[state=active]:bg-white">Layers</TabsTrigger>
+        </TabsList>
+        <TabsContent value="props" className="flex-1 min-h-0 overflow-hidden m-0">
+          {!obj ? (
+            <div className="p-6 flex flex-col items-center justify-center text-center">
+              <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center mb-2">
+                <MousePointer2 className="h-5 w-5 text-slate-400" />
+              </div>
+              <div className="text-sm font-medium text-slate-700">
+                {sel.length === 0 ? "No object selected" : `${sel.length} objects selected`}
+              </div>
+              <div className="text-xs text-slate-500 mt-1">
+                {sel.length === 0
+                  ? "Click an object on the canvas to edit its properties."
+                  : "Use the toolbar to align, distribute, group, or copy style."}
+              </div>
             </div>
-            <div className="flex gap-2 mt-2">
-              <Button size="sm" variant="outline" className="h-7 flex-1" onClick={() => updateObject(obj.id, { locked: !obj.locked })}>
-                {obj.locked ? <Lock className="h-3 w-3 mr-1" /> : <Unlock className="h-3 w-3 mr-1" />}
-                {obj.locked ? "Locked" : "Unlocked"}
-              </Button>
-              <Button size="sm" variant="outline" className="h-7 flex-1" onClick={() => updateObject(obj.id, { visible: !obj.visible })}>
-                {obj.visible ? <Eye className="h-3 w-3 mr-1" /> : <EyeOff className="h-3 w-3 mr-1" />}
-                {obj.visible ? "Visible" : "Hidden"}
-              </Button>
-            </div>
-          </Section>
+          ) : (
+            <div className="h-full overflow-auto text-xs">
+              <Section title={`${obj.type.toUpperCase()} · Common`}>
+                <Row>
+                  <NumField label="X" value={obj.x} onChange={(v) => { commit(); updateObject(obj.id, { x: v }); }} />
+                  <NumField label="Y" value={obj.y} onChange={(v) => { commit(); updateObject(obj.id, { y: v }); }} />
+                </Row>
+                <Row>
+                  <NumField label="W" value={obj.w} onChange={(v) => { commit(); updateObject(obj.id, { w: v }); }} />
+                  <NumField label="H" value={obj.h} onChange={(v) => { commit(); updateObject(obj.id, { h: v }); }} />
+                </Row>
+                <Row>
+                  <NumField label="Rotation" value={obj.rotation} onChange={(v) => { commit(); updateObject(obj.id, { rotation: v }); }} suffix="°" />
+                  <NumField label="Opacity" value={obj.opacity} step={0.1} min={0} max={1} onChange={(v) => { commit(); updateObject(obj.id, { opacity: Math.max(0, Math.min(1, v)) }); }} />
+                </Row>
+                <div className="flex gap-1 mt-2">
+                  {[0, 90, 180, 270].map((d) => (
+                    <Button key={d} size="sm" variant="outline" className="h-7 px-2 text-[10px] flex-1"
+                      onClick={() => { commit(); updateObject(obj.id, { rotation: d }); }}>
+                      {d}°
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex gap-2 mt-2">
+                  <Button size="sm" variant="outline" className="h-7 flex-1" onClick={() => updateObject(obj.id, { locked: !obj.locked })}>
+                    {obj.locked ? <Lock className="h-3 w-3 mr-1" /> : <Unlock className="h-3 w-3 mr-1" />}
+                    {obj.locked ? "Locked" : "Unlocked"}
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-7 flex-1" onClick={() => updateObject(obj.id, { visible: !obj.visible })}>
+                    {obj.visible ? <Eye className="h-3 w-3 mr-1" /> : <EyeOff className="h-3 w-3 mr-1" />}
+                    {obj.visible ? "Visible" : "Hidden"}
+                  </Button>
+                </div>
+              </Section>
 
-          <Section title="Layer">
-            <div className="grid grid-cols-2 gap-1">
-              <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={bringForward}>Forward</Button>
-              <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={sendBackward}>Backward</Button>
-              <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={bringToFront}>To Front</Button>
-              <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={sendToBack}>To Back</Button>
-            </div>
-          </Section>
+              <Section title="Layer">
+                <div className="grid grid-cols-2 gap-1">
+                  <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={bringForward}>Forward</Button>
+                  <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={sendBackward}>Backward</Button>
+                  <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={bringToFront}>To Front</Button>
+                  <Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={sendToBack}>To Back</Button>
+                </div>
+              </Section>
 
-          {obj.type === "barcode" && <BarcodeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
-          {obj.type === "qr" && <QrSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
-          {(obj.type === "text" || obj.type === "dynamic") && <TextSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
-          {(obj.type === "rect" || obj.type === "circle" || obj.type === "line") && <ShapeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
-          {(obj.type === "image" || obj.type === "logo") && <ImageSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
-        </div>
-      )}
+              {obj.type === "barcode" && <BarcodeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
+              {obj.type === "qr" && <QrSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
+              {(obj.type === "text" || obj.type === "dynamic") && <TextSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
+              {(obj.type === "rect" || obj.type === "circle" || obj.type === "line") && <ShapeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
+              {(obj.type === "image" || obj.type === "logo") && <ImageSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent value="layers" className="flex-1 min-h-0 overflow-hidden m-0">
+          <LayersPanel />
+        </TabsContent>
+      </Tabs>
     </aside>
   );
 }
+
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
