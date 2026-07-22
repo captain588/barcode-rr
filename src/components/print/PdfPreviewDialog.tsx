@@ -1,21 +1,23 @@
 // Professional PDF Preview Dialog.
-// Displays a vector PDF via a blob URL inside an iframe. The caller MUST
-// pass a pre-built Blob (application/pdf) — jsPDF's `output()` is not
-// idempotent, so producing the Blob multiple times corrupts the stream.
-// Preview, Download, and Print all reuse the exact same Blob instance.
+// Renders the PDF via pdf.js (canvas) instead of an <iframe src="blob:…">.
+// The Lovable preview / many production hosts embed the app inside a
+// sandboxed parent frame; Chrome then blocks child iframes that navigate to
+// blob: PDFs with "This page has been blocked by Chrome". Rendering to
+// <canvas> sidesteps that entirely and works identically in Chrome, Edge,
+// and Firefox.
+//
+// The caller MUST pass a pre-built Blob (application/pdf) — jsPDF's
+// `output()` is not idempotent, so producing the Blob multiple times
+// corrupts the stream. Preview, Download, Print, and Open-in-new-tab all
+// reuse the exact same Blob instance.
 
-import { useEffect, useMemo, useRef } from "react";
-import { Download, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, ExternalLink, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useState } from "react";
+import { PdfJsViewer } from "./PdfJsViewer";
 
 export type PdfPreviewInfo = {
   paperSize: string;
@@ -58,23 +60,21 @@ export function PdfPreviewDialog({
   debug?: PdfDebugInfo | null;
 }) {
   const [zoom, setZoom] = useState<string>("page-fit");
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const printFrameRef = useRef<HTMLIFrameElement | null>(null);
 
   const blobUrl = useMemo(() => {
     if (!blob) return "";
-    // Ensure correct MIME even if the source Blob lacks a type.
     const pdfBlob =
       blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
     return URL.createObjectURL(pdfBlob);
   }, [blob]);
 
+  // Revoke only when the blob changes or the dialog unmounts (on close).
   useEffect(() => {
     return () => {
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
   }, [blobUrl]);
-
-  const src = blobUrl ? `${blobUrl}#zoom=${zoom}&toolbar=0&navpanes=0` : "";
 
   function download() {
     if (!blobUrl) return;
@@ -86,16 +86,54 @@ export function PdfPreviewDialog({
     a.remove();
   }
 
+  function openInNewTab() {
+    if (!blobUrl) return;
+    window.open(blobUrl, "_blank", "noopener,noreferrer");
+  }
+
+  // Print via a hidden off-screen iframe pointed at the blob URL. Some
+  // sandboxed hosts still block this — in that case the user can Download
+  // or Open-in-new-tab and print from the browser's native viewer.
   function printPdf() {
-    const win = iframeRef.current?.contentWindow;
-    if (!win) return;
+    if (!blobUrl) return;
     try {
-      win.focus();
-      win.print();
+      let frame = printFrameRef.current;
+      if (!frame) {
+        frame = document.createElement("iframe");
+        frame.style.position = "fixed";
+        frame.style.right = "0";
+        frame.style.bottom = "0";
+        frame.style.width = "0";
+        frame.style.height = "0";
+        frame.style.border = "0";
+        document.body.appendChild(frame);
+        printFrameRef.current = frame;
+      }
+      frame.onload = () => {
+        try {
+          frame!.contentWindow?.focus();
+          frame!.contentWindow?.print();
+        } catch (e) {
+          console.error("print failed", e);
+          openInNewTab();
+        }
+      };
+      frame.src = blobUrl;
     } catch (e) {
       console.error(e);
+      openInNewTab();
     }
   }
+
+  // Clean up print iframe on unmount.
+  useEffect(() => {
+    return () => {
+      if (printFrameRef.current) {
+        printFrameRef.current.remove();
+        printFrameRef.current = null;
+      }
+    };
+  }, []);
 
 
   return (
@@ -147,6 +185,9 @@ export function PdfPreviewDialog({
           )}
 
           <div className="ml-auto flex items-center gap-1">
+            <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={openInNewTab} disabled={!blob}>
+              <ExternalLink className="h-3.5 w-3.5" /> Open
+            </Button>
             <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={download} disabled={!blob}>
               <Download className="h-3.5 w-3.5" /> Download PDF
             </Button>
@@ -159,21 +200,15 @@ export function PdfPreviewDialog({
           </div>
         </div>
 
-        {/* Viewer */}
+        {/* Viewer — pdf.js canvas, works inside sandboxed parent frames */}
         <div className="flex-1 min-h-0 bg-slate-200 relative">
           {error ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-6 text-center">
               <div className="text-sm font-semibold text-red-700">PDF Generation Failed</div>
               <div className="text-xs text-red-600 max-w-lg break-words font-mono">{error}</div>
             </div>
-          ) : src ? (
-            <iframe
-              ref={iframeRef}
-              key={src}
-              src={src}
-              title="PDF preview"
-              className="w-full h-full border-0 bg-white"
-            />
+          ) : blob ? (
+            <PdfJsViewer blob={blob} zoom={zoom} />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-sm text-muted-foreground">
               Generating vector PDF…
