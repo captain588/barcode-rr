@@ -395,7 +395,7 @@ function PrintWorkspace() {
 
     setPdfError(null);
     setPdfDebug(null);
-    setPdfDoc(null);
+    setPdfBlob(null);
     setPdfInfo({
       paperSize: activeSheet.paper_size,
       paperWidthMm: Number(activeSheet.paper_width_mm),
@@ -420,7 +420,20 @@ function PrintWorkspace() {
         productName: selected.model_name,
         totalLabels,
       });
+      // IMPORTANT: jsPDF's `output()` is NOT idempotent — each call mutates
+      // internal xref/offset state, corrupting subsequent invocations. Produce
+      // the Blob exactly ONCE and reuse it for preview, download, and print.
+      const rawBlob = doc.output("blob");
+      const blob =
+        rawBlob.type === "application/pdf"
+          ? rawBlob
+          : new Blob([rawBlob], { type: "application/pdf" });
       const renderMs = performance.now() - t0;
+
+      if (!blob || blob.size < 100) {
+        throw new Error(`PDF stream is empty or truncated (size=${blob?.size ?? 0} bytes).`);
+      }
+
       const fileName = `${activeTemplate.template_name}-${selected.product_code}-${new Date()
         .toISOString()
         .replace(/[:.]/g, "-")}.pdf`;
@@ -429,21 +442,15 @@ function PrintWorkspace() {
         objects.filter((o) => o.type === "barcode" || o.type === "qr").length * totalLabels;
       const perPage = activeSheet.rows * activeSheet.columns;
       const pageCount = Math.max(1, Math.ceil(totalLabels / perPage));
-      let byteSize = 0;
-      try {
-        byteSize = (doc.output("arraybuffer") as ArrayBuffer).byteLength;
-      } catch {
-        /* ignore */
-      }
 
-      setPdfDoc(doc);
+      setPdfBlob(blob);
       setPdfFileName(fileName);
       setPdfDebug({
         renderMs,
         objectCount: objects.length * totalLabels,
         barcodeCount,
         pageCount,
-        byteSize,
+        byteSize: blob.size,
       });
       setQueue((q) =>
         q.map((j) =>
