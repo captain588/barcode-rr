@@ -149,7 +149,7 @@ function PrintWorkspace() {
   const [printing, setPrinting] = useState(false);
   const [queue, setQueue] = useState<PrintJob[]>([]);
   const [pdfOpen, setPdfOpen] = useState(false);
-  const [pdfDoc, setPdfDoc] = useState<jsPDF | null>(null);
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [pdfInfo, setPdfInfo] = useState<PdfPreviewInfo | null>(null);
   const [pdfFileName, setPdfFileName] = useState("label.pdf");
   const [pdfError, setPdfError] = useState<string | null>(null);
