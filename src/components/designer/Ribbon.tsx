@@ -87,6 +87,12 @@ export type MenuActions = {
   // Insert
   onInsert: (type: ObjectType, opts?: { propsOverride?: Record<string, unknown>; name?: string }) => void;
   onInsertDynamic: (fieldKey: string) => void;
+  // Data
+  onSelectProduct: () => void;
+  onRefreshProduct: () => void;
+  onClearProduct: () => void;
+  onManageFields: () => void;
+  activeProductLabel: string | null;
   // Arrange
   onBringForward: () => void;
   onSendBackward: () => void;
@@ -303,6 +309,25 @@ export function Ribbon({
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
+              </>
+            )}
+          </MenuTab>
+          <MenuTab label="Data">
+            {menu && (
+              <>
+                <DropdownMenuItem onClick={menu.onSelectProduct}>Select Product…</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onRefreshProduct} disabled={!menu.activeProductLabel}>
+                  Refresh Product Data
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onClearProduct} disabled={!menu.activeProductLabel}>
+                  Clear Product
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={menu.onManageFields}>Manage Dynamic Fields</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled className="text-[11px] text-muted-foreground">
+                  {menu.activeProductLabel ? `Active: ${menu.activeProductLabel}` : "No product selected"}
+                </DropdownMenuItem>
               </>
             )}
           </MenuTab>

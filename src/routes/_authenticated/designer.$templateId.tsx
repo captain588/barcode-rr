@@ -17,6 +17,13 @@ import type { DesignObject } from "@/components/designer/types";
 import type { ObjectType } from "@/components/designer/types";
 import { DYNAMIC_FIELDS } from "@/components/designer/sampleData";
 import { TemplateFormDialog, type TemplateRow } from "@/components/templates/template-form-dialog";
+import { ProductSelectDialog } from "@/components/designer/ProductSelectDialog";
+import {
+  loadBoundProduct,
+  saveBoundProduct,
+  useProductBinding,
+  type BoundProduct,
+} from "@/components/designer/productBinding";
 
 export const Route = createFileRoute("/_authenticated/designer/$templateId")({
   component: DesignerPage,
@@ -73,7 +80,12 @@ function DesignerPage() {
 
   // Template properties dialog
   const [propsOpen, setPropsOpen] = useState(false);
+  const [productDialogOpen, setProductDialogOpen] = useState(false);
   const [userId, setUserId] = useState<string>("");
+
+  const activeProduct = useProductBinding((s) => s.product);
+  const setActiveProduct = useProductBinding((s) => s.setProduct);
+  const clearActiveProduct = useProductBinding((s) => s.clear);
 
   const importRef = useRef<HTMLInputElement>(null);
   const [recent, setRecent] = useState<RecentEntry[]>(() => readRecent());
@@ -84,6 +96,37 @@ function DesignerPage() {
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? ""));
   }, []);
+
+  // Restore bound product for this template on mount, clear on unmount.
+  useEffect(() => {
+    const saved = loadBoundProduct(templateId);
+    setActiveProduct(saved);
+    return () => clearActiveProduct();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateId]);
+
+  const applyProduct = useCallback(
+    (p: BoundProduct | null) => {
+      setActiveProduct(p);
+      saveBoundProduct(templateId, p);
+    },
+    [setActiveProduct, templateId],
+  );
+
+  const refreshProduct = useCallback(async () => {
+    if (!activeProduct) return;
+    const { data, error } = await supabase
+      .from("products")
+      .select(
+        "id, product_code, model_number, model_name, brand, category, color, size, mrp, selling_price, cost_price, hsn_code, country_of_origin, description, weight, barcode",
+      )
+      .eq("id", activeProduct.id)
+      .maybeSingle();
+    if (error) { toast.error(error.message); return; }
+    if (!data) { toast.error("Product no longer exists"); applyProduct(null); return; }
+    applyProduct(data as BoundProduct);
+    toast.success("Product data refreshed");
+  }, [activeProduct, applyProduct]);
 
   const templateQ = useQuery({
     queryKey: ["label_template", templateId],
@@ -481,6 +524,13 @@ function DesignerPage() {
       showStatusBar, onToggleStatusBar: setShowStatusBar,
       onInsert: insertAtCenter,
       onInsertDynamic: insertDynamic,
+      onSelectProduct: () => setProductDialogOpen(true),
+      onRefreshProduct: refreshProduct,
+      onClearProduct: () => { applyProduct(null); toast("Product cleared"); },
+      onManageFields: () => navigate({ to: "/products" }),
+      activeProductLabel: activeProduct
+        ? `${activeProduct.product_code} · ${activeProduct.model_name}`
+        : null,
       onBringForward: () => store.getState().bringForward(),
       onSendBackward: () => store.getState().sendBackward(),
       onBringToFront: () => store.getState().bringToFront(),
@@ -494,6 +544,7 @@ function DesignerPage() {
       recent, templateId, findObject, replaceDynamic, zoomToFit, insertAtCenter, insertDynamic,
       lockToggle, hideToggle, store,
       showRulers, showGuides, showProperties, showLayers, showStatusBar,
+      activeProduct, refreshProduct, applyProduct,
     ],
   );
 
@@ -622,6 +673,11 @@ function DesignerPage() {
         dirty={dirty}
         menu={menu}
       />
+      <ProductHeaderBar
+        product={activeProduct}
+        onSelect={() => setProductDialogOpen(true)}
+        onClear={() => { applyProduct(null); }}
+      />
       <div className="flex-1 min-h-0 flex">
         <Toolbox active={tool} onSelect={setTool} />
         <DesignerCanvas
@@ -657,6 +713,15 @@ function DesignerPage() {
       )}
 
       {userId && (
+        <ProductSelectDialog
+          open={productDialogOpen}
+          onOpenChange={setProductDialogOpen}
+          userId={userId}
+          onSelect={(p) => applyProduct(p)}
+        />
+      )}
+
+      {userId && (
         <TemplateFormDialog
           open={propsOpen}
           onOpenChange={setPropsOpen}
@@ -666,6 +731,59 @@ function DesignerPage() {
           onSaved={() => { setPropsOpen(false); templateQ.refetch(); }}
         />
       )}
+    </div>
+  );
+}
+
+function ProductHeaderBar({
+  product,
+  onSelect,
+  onClear,
+}: {
+  product: BoundProduct | null;
+  onSelect: () => void;
+  onClear: () => void;
+}) {
+  if (!product) {
+    return (
+      <div className="border-b border-slate-200 bg-amber-50 px-3 py-1.5 flex items-center justify-between text-xs">
+        <span className="text-amber-900">
+          No product selected — dynamic fields show sample data.
+        </span>
+        <button
+          onClick={onSelect}
+          className="px-2 py-1 text-[11px] rounded bg-white border border-amber-300 hover:bg-amber-100 font-medium"
+        >
+          Select Product
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 flex items-center gap-3 text-xs">
+      <span className="text-[10px] uppercase tracking-wide text-slate-500">Product</span>
+      <span className="font-mono font-semibold text-slate-900">{product.product_code}</span>
+      <span className="text-slate-700">{product.model_name}</span>
+      {product.color && <span className="text-slate-500">· {product.color}</span>}
+      {product.size && <span className="text-slate-500">· {product.size}</span>}
+      <span className="ml-2 text-slate-900 font-semibold">
+        ₹{Number(product.mrp).toLocaleString("en-IN")}
+      </span>
+      <span className="font-mono text-[10px] text-slate-500 truncate">{product.barcode}</span>
+      <div className="ml-auto flex items-center gap-1">
+        <button
+          onClick={onSelect}
+          className="px-2 py-1 text-[11px] rounded hover:bg-slate-200"
+        >
+          Change
+        </button>
+        <button
+          onClick={onClear}
+          className="px-2 py-1 text-[11px] rounded hover:bg-slate-200 text-slate-600"
+        >
+          Clear
+        </button>
+      </div>
     </div>
   );
 }
