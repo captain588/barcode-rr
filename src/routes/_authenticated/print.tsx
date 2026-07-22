@@ -762,7 +762,120 @@ function PrintWorkspace() {
             </div>
           </div>
 
-          {/* Profile warning */}
+          {/* Printer */}
+          <div className="p-3 border-t space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold uppercase text-slate-500">Printer</div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-6 text-[10px]"
+                onClick={() => setPrinterMgrOpen(true)}
+              >
+                Manage
+              </Button>
+            </div>
+            {(printersQ.data?.length ?? 0) === 0 ? (
+              <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+                No printers registered.{" "}
+                <button className="underline" onClick={() => setPrinterMgrOpen(true)}>
+                  Add one
+                </button>{" "}
+                to enable printing.
+              </div>
+            ) : (
+              <>
+                <Select
+                  value={activePrinter?.id ?? ""}
+                  onValueChange={(v) => setSelectedPrinterId(v)}
+                >
+                  <SelectTrigger className="h-8"><SelectValue placeholder="Select printer" /></SelectTrigger>
+                  <SelectContent>
+                    {printersQ.data!.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                        {p.is_default ? " · Default" : ""}
+                        {" · "}
+                        {p.status}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {activePrinter && (
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>
+                      {activePrinter.calibrated
+                        ? `Calibrated · H ${Number(activePrinter.h_offset_mm).toFixed(2)} V ${Number(activePrinter.v_offset_mm).toFixed(2)} ×${Number(activePrinter.scale).toFixed(3)}`
+                        : "Not calibrated"}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 text-[10px]"
+                      onClick={() => {
+                        setCalPrinter(activePrinter);
+                        setCalOpen(true);
+                      }}
+                    >
+                      Calibrate
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Print Settings */}
+          <div className="p-3 border-t space-y-2">
+            <div className="text-[11px] font-semibold uppercase text-slate-500">Print Settings</div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Mode</Label>
+                <Select value={printMode} onValueChange={(v) => setPrintMode(v as "actual" | "fit")}>
+                  <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="actual">Actual Size (100%)</SelectItem>
+                    <SelectItem value="fit">Fit to Page</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Orientation</Label>
+                <Select value={orientationPref} onValueChange={(v) => setOrientationPref(v as "auto" | "portrait" | "landscape")}>
+                  <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto</SelectItem>
+                    <SelectItem value="portrait">Portrait</SelectItem>
+                    <SelectItem value="landscape">Landscape</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-[10px] text-muted-foreground">Copies (whole doc)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={settingsCopies}
+                  onChange={(e) => setSettingsCopies(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="h-8"
+                />
+              </div>
+              <div className="flex items-end gap-3 pb-1">
+                <label className="flex items-center gap-1.5 text-[11px]">
+                  <Checkbox checked={autoRotate} onCheckedChange={(v) => setAutoRotate(!!v)} />
+                  Auto rotate
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px]">
+                  <Checkbox checked={collate} onCheckedChange={(v) => setCollate(!!v)} />
+                  Collate
+                </label>
+              </div>
+            </div>
+          </div>
+
+
           {selected && !profileQ.isLoading && !profileQ.data && (
             <div className="mx-3 mb-3 p-2.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
               <div className="font-medium flex items-center gap-1.5">
