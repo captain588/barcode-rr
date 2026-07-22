@@ -26,6 +26,8 @@ type Props = {
   onMouseMoveMm?: (pos: { x: number; y: number } | null) => void;
   onZoomStep?: (dir: 1 | -1) => void;
   onViewportChange?: (v: { w: number; h: number }) => void;
+  showRulers?: boolean;
+  showGuides?: boolean;
 };
 
 const BASE_PX_PER_MM = 3.7795;
@@ -48,6 +50,8 @@ export function DesignerCanvas({
   onMouseMoveMm,
   onZoomStep,
   onViewportChange,
+  showRulers = true,
+  showGuides = true,
 }: Props) {
   const [w, h] =
     orientation === "portrait" && widthMm > heightMm
