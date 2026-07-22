@@ -800,45 +800,32 @@ function LabelPreview({
             · {w} × {h} mm · {template.orientation}
           </span>
         </div>
-        <div
-          className="bg-white shadow-lg relative overflow-hidden"
-          style={{
-            width: w * scale,
-            height: h * scale,
-          }}
-        >
+        <div className="shadow-lg">
           {loading ? (
-            <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
+            <div
+              className="bg-white flex items-center justify-center text-xs text-muted-foreground"
+              style={{ width: w * scale, height: h * scale }}
+            >
               Loading…
             </div>
           ) : objects.length === 0 ? (
-            <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground border border-dashed">
+            <div
+              className="bg-white flex items-center justify-center text-xs text-muted-foreground border border-dashed"
+              style={{ width: w * scale, height: h * scale }}
+            >
               Empty template
             </div>
           ) : (
-            objects
-              .filter((o) => o.visible)
-              .map((o) => (
-                <div
-                  key={o.id}
-                  style={{
-                    position: "absolute",
-                    left: o.x * scale,
-                    top: o.y * scale,
-                    width: o.w * scale,
-                    height: o.h * scale,
-                    opacity: o.opacity,
-                    transform: o.rotation ? `rotate(${o.rotation}deg)` : undefined,
-                    transformOrigin: "center center",
-                  }}
-                >
-                  <ObjectRenderer obj={o} />
-                </div>
-              ))
+            <PrintLabelRenderer
+              widthMm={w}
+              heightMm={h}
+              pxPerMm={scale}
+              objects={objects}
+            />
           )}
         </div>
         <Badge variant="outline" className="text-[10px]">
-          Live preview · scale {scale.toFixed(1)}×
+          Live preview · {scale.toFixed(1)} px/mm
         </Badge>
       </div>
     </div>
