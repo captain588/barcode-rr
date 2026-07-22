@@ -277,6 +277,7 @@ export function Ribbon({
                 >
                   Align relative to Canvas
                 </DropdownMenuCheckboxItem>
+              </>
             )}
           </MenuTab>
           <MenuTab label="Insert">
