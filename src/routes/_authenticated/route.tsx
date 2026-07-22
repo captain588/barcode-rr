@@ -12,6 +12,7 @@ import {
   ScanBarcode,
   Search,
   User as UserIcon,
+  LayoutGrid,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -59,6 +60,7 @@ const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, enabled: true },
   { to: "/products", label: "Products", icon: Package, enabled: true },
   { to: "/templates", label: "Label Designer", icon: PenTool, enabled: true },
+  { to: "/label-sheets", label: "Label Sheets", icon: LayoutGrid, enabled: true },
   { to: "/print", label: "Print", icon: Printer, enabled: true },
   { to: "/settings", label: "Settings", icon: SettingsIcon, enabled: false, build: "Later" },
 ];
@@ -327,6 +329,14 @@ function CommandPalette({
             }}
           >
             <PenTool className="mr-2 h-4 w-4" /> Label Designer
+          </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              navigate({ to: "/label-sheets" });
+            }}
+          >
+            <LayoutGrid className="mr-2 h-4 w-4" /> Label Sheets
           </CommandItem>
           <CommandItem
             onSelect={() => {

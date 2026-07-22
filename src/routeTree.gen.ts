@@ -18,6 +18,7 @@ import { Route as AuthenticatedTemplatesRouteImport } from './routes/_authentica
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedProductsRouteImport } from './routes/_authenticated/products'
 import { Route as AuthenticatedPrintRouteImport } from './routes/_authenticated/print'
+import { Route as AuthenticatedLabelSheetsRouteImport } from './routes/_authenticated/label-sheets'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDesignerTemplateIdRouteImport } from './routes/_authenticated/designer.$templateId'
 
@@ -65,6 +66,12 @@ const AuthenticatedPrintRoute = AuthenticatedPrintRouteImport.update({
   path: '/print',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedLabelSheetsRoute =
+  AuthenticatedLabelSheetsRouteImport.update({
+    id: '/label-sheets',
+    path: '/label-sheets',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -83,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/print': typeof AuthenticatedPrintRoute
   '/products': typeof AuthenticatedProductsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -95,6 +103,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/print': typeof AuthenticatedPrintRoute
   '/products': typeof AuthenticatedProductsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -109,6 +118,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/_authenticated/print': typeof AuthenticatedPrintRoute
   '/_authenticated/products': typeof AuthenticatedProductsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -123,6 +133,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/unauthorized'
     | '/dashboard'
+    | '/label-sheets'
     | '/print'
     | '/products'
     | '/settings'
@@ -135,6 +146,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/unauthorized'
     | '/dashboard'
+    | '/label-sheets'
     | '/print'
     | '/products'
     | '/settings'
@@ -148,6 +160,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/unauthorized'
     | '/_authenticated/dashboard'
+    | '/_authenticated/label-sheets'
     | '/_authenticated/print'
     | '/_authenticated/products'
     | '/_authenticated/settings'
@@ -228,6 +241,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPrintRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/label-sheets': {
+      id: '/_authenticated/label-sheets'
+      path: '/label-sheets'
+      fullPath: '/label-sheets'
+      preLoaderRoute: typeof AuthenticatedLabelSheetsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -247,6 +267,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedLabelSheetsRoute: typeof AuthenticatedLabelSheetsRoute
   AuthenticatedPrintRoute: typeof AuthenticatedPrintRoute
   AuthenticatedProductsRoute: typeof AuthenticatedProductsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -256,6 +277,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedLabelSheetsRoute: AuthenticatedLabelSheetsRoute,
   AuthenticatedPrintRoute: AuthenticatedPrintRoute,
   AuthenticatedProductsRoute: AuthenticatedProductsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
