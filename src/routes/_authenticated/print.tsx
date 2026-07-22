@@ -925,7 +925,7 @@ function PrintWorkspace() {
         </section>
 
         {/* RIGHT PANEL — Print Queue */}
-        <aside className="border-l bg-white flex flex-col min-h-0">
+        <aside className="border-l bg-white flex flex-col lg:min-h-0">
           <div className="p-3 border-b flex items-center justify-between">
             <div>
               <div className="text-[11px] font-semibold uppercase text-slate-500">Print Queue</div>
