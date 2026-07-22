@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-import { ObjectRenderer } from "@/components/designer/ObjectRenderer";
+import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
 import type { DesignObject } from "@/components/designer/types";
 import { useProductBinding, type BoundProduct } from "@/components/designer/productBinding";
 
@@ -800,45 +800,32 @@ function LabelPreview({
             · {w} × {h} mm · {template.orientation}
           </span>
         </div>
-        <div
-          className="bg-white shadow-lg relative overflow-hidden"
-          style={{
-            width: w * scale,
-            height: h * scale,
-          }}
-        >
+        <div className="shadow-lg">
           {loading ? (
-            <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
+            <div
+              className="bg-white flex items-center justify-center text-xs text-muted-foreground"
+              style={{ width: w * scale, height: h * scale }}
+            >
               Loading…
             </div>
           ) : objects.length === 0 ? (
-            <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground border border-dashed">
+            <div
+              className="bg-white flex items-center justify-center text-xs text-muted-foreground border border-dashed"
+              style={{ width: w * scale, height: h * scale }}
+            >
               Empty template
             </div>
           ) : (
-            objects
-              .filter((o) => o.visible)
-              .map((o) => (
-                <div
-                  key={o.id}
-                  style={{
-                    position: "absolute",
-                    left: o.x * scale,
-                    top: o.y * scale,
-                    width: o.w * scale,
-                    height: o.h * scale,
-                    opacity: o.opacity,
-                    transform: o.rotation ? `rotate(${o.rotation}deg)` : undefined,
-                    transformOrigin: "center center",
-                  }}
-                >
-                  <ObjectRenderer obj={o} />
-                </div>
-              ))
+            <PrintLabelRenderer
+              widthMm={w}
+              heightMm={h}
+              pxPerMm={scale}
+              objects={objects}
+            />
           )}
         </div>
         <Badge variant="outline" className="text-[10px]">
-          Live preview · scale {scale.toFixed(1)}×
+          Live preview · {scale.toFixed(1)} px/mm
         </Badge>
       </div>
     </div>
@@ -1054,29 +1041,14 @@ function SheetPreviewDialog({
                   style={{
                     left: Math.max(0, offsetX) * scale,
                     top: Math.max(0, offsetY) * scale,
-                    width: tplW * scale,
-                    height: tplH * scale,
                   }}
                 >
-                  {objects
-                    .filter((o) => o.visible)
-                    .map((o) => (
-                      <div
-                        key={`${c.n}-${o.id}`}
-                        style={{
-                          position: "absolute",
-                          left: o.x * scale,
-                          top: o.y * scale,
-                          width: o.w * scale,
-                          height: o.h * scale,
-                          opacity: o.opacity,
-                          transform: o.rotation ? `rotate(${o.rotation}deg)` : undefined,
-                          transformOrigin: "center center",
-                        }}
-                      >
-                        <ObjectRenderer obj={o} />
-                      </div>
-                    ))}
+                  <PrintLabelRenderer
+                    widthMm={tplW}
+                    heightMm={tplH}
+                    pxPerMm={scale}
+                    objects={objects}
+                  />
                 </div>
               </div>
             ))}
