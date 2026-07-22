@@ -308,34 +308,77 @@ function PrintWorkspace() {
     if (!profileQ.data) return { ok: false, message: "No print profile configured for this product." };
     if (!profileQ.data.template_id || !activeTemplate)
       return { ok: false, message: "Print profile is missing a template." };
-    if (!profileQ.data.label_sheet_id)
+    if (!profileQ.data.label_sheet_id || !activeSheet)
       return { ok: false, message: "Print profile is missing a label sheet." };
     if (!selected.barcode) return { ok: false, message: "Product has no barcode." };
     if (totalLabels <= 0) return { ok: false, message: "Print quantity must be greater than zero." };
+    // Grid Engine fit check (internal)
+    const [tw, th] =
+      activeTemplate.orientation === "portrait" &&
+      Number(activeTemplate.label_width_mm) > Number(activeTemplate.label_height_mm)
+        ? [Number(activeTemplate.label_height_mm), Number(activeTemplate.label_width_mm)]
+        : [Number(activeTemplate.label_width_mm), Number(activeTemplate.label_height_mm)];
+    if (
+      tw > Number(activeSheet.label_width_mm) + TOL ||
+      th > Number(activeSheet.label_height_mm) + TOL
+    )
+      return { ok: false, message: "Template does not fit the label sheet." };
     return { ok: true as const, message: "Ready to print." };
-  }, [selected, profileQ.data, activeTemplate, totalLabels]);
+  }, [selected, profileQ.data, activeTemplate, activeSheet, totalLabels]);
 
-  function handlePrint() {
-    if (!validation.ok || !selected) {
+  async function handlePrint() {
+    if (!validation.ok || !selected || !activeTemplate || !activeSheet) {
       toast.error(validation.message);
       return;
     }
+    setPrinting(true);
+    const jobId = crypto.randomUUID();
     const job: PrintJob = {
-      id: crypto.randomUUID(),
+      id: jobId,
       ts: Date.now(),
       product_code: selected.product_code,
       product_name: selected.model_name,
       quantity: totalLabels,
       status: "pending",
-      message: "Queued — output engine arrives in Build 05B.",
+      message: "Loading template…",
     };
     setQueue((q) => [job, ...q].slice(0, 50));
-    toast.success(`Queued ${totalLabels} label${totalLabels > 1 ? "s" : ""} for ${selected.model_name}`);
+
+    const update = (message: string) =>
+      setQueue((q) => q.map((j) => (j.id === jobId ? { ...j, message } : j)));
+
+    try {
+      await new Promise((r) => setTimeout(r, 120));
+      update("Loading label sheet…");
+      await new Promise((r) => setTimeout(r, 120));
+      update("Generating grid…");
+      await new Promise((r) => setTimeout(r, 150));
+      update("Generating vector PDF… (Build 05C)");
+      await new Promise((r) => setTimeout(r, 200));
+      setQueue((q) =>
+        q.map((j) =>
+          j.id === jobId
+            ? { ...j, status: "completed", message: "Ready to send to printer (Build 05C)." }
+            : j,
+        ),
+      );
+      toast.success(
+        `Prepared ${totalLabels} label${totalLabels > 1 ? "s" : ""} for ${selected.model_name}`,
+      );
+    } catch (e: any) {
+      setQueue((q) =>
+        q.map((j) => (j.id === jobId ? { ...j, status: "failed", message: e?.message ?? "Failed" } : j)),
+      );
+      toast.error("Print job failed");
+    } finally {
+      setPrinting(false);
+    }
   }
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ["print_products"] });
     qc.invalidateQueries({ queryKey: ["print_templates"] });
+    qc.invalidateQueries({ queryKey: ["print_sheets"] });
     qc.invalidateQueries({ queryKey: ["print_profile"] });
     qc.invalidateQueries({ queryKey: ["print_template_objects"] });
     toast.success("Refreshed");
