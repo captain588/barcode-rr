@@ -400,33 +400,33 @@ export function Ribbon({
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={Copy} label="Copy" onClick={onCopy} />
+            <RibBtn icon={Copy} label="Copy" onClick={onCopy} disabled={!hasSel} />
             <RibBtn icon={ClipboardPaste} label="Paste" onClick={onPaste} />
-            <RibBtn icon={Trash2} label="Delete" onClick={onDelete} />
+            <RibBtn icon={Trash2} label="Delete" onClick={onDelete} disabled={!hasSel} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={AlignLeft} label="Left" hint="Align Left" onClick={() => onAlign?.("left")} />
-            <RibBtn icon={AlignCenter} label="H Center" hint="Align Horizontal Center" onClick={() => onAlign?.("hcenter")} />
-            <RibBtn icon={AlignRight} label="Right" hint="Align Right" onClick={() => onAlign?.("right")} />
-            <RibBtn icon={AlignStartVertical} label="Top" hint="Align Top" onClick={() => onAlign?.("top")} />
-            <RibBtn icon={AlignCenterVertical} label="V Center" hint="Align Vertical Center" onClick={() => onAlign?.("vcenter")} />
-            <RibBtn icon={AlignEndVertical} label="Bottom" hint="Align Bottom" onClick={() => onAlign?.("bottom")} />
+            <RibBtn icon={AlignLeft} label="Left" hint={`Align Left${alignToCanvas ? " (Canvas)" : ""} · Alt+←`} onClick={() => onAlign?.("left")} disabled={!canAlign} />
+            <RibBtn icon={AlignCenter} label="H Center" hint="Align Horizontal Center" onClick={() => onAlign?.("hcenter")} disabled={!canAlign} />
+            <RibBtn icon={AlignRight} label="Right" hint="Align Right · Alt+→" onClick={() => onAlign?.("right")} disabled={!canAlign} />
+            <RibBtn icon={AlignStartVertical} label="Top" hint="Align Top · Alt+↑" onClick={() => onAlign?.("top")} disabled={!canAlign} />
+            <RibBtn icon={AlignCenterVertical} label="V Center" hint="Align Vertical Center" onClick={() => onAlign?.("vcenter")} disabled={!canAlign} />
+            <RibBtn icon={AlignEndVertical} label="Bottom" hint="Align Bottom · Alt+↓" onClick={() => onAlign?.("bottom")} disabled={!canAlign} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={AlignHorizontalDistributeCenter} label="Dist H" hint="Distribute Horizontally" onClick={() => onDistribute?.("h")} />
-            <RibBtn icon={AlignVerticalDistributeCenter} label="Dist V" hint="Distribute Vertically" onClick={() => onDistribute?.("v")} />
+            <RibBtn icon={AlignHorizontalDistributeCenter} label="Dist H" hint="Distribute Horizontally (3+)" onClick={() => onDistribute?.("h")} disabled={!canDistribute} />
+            <RibBtn icon={AlignVerticalDistributeCenter} label="Dist V" hint="Distribute Vertically (3+)" onClick={() => onDistribute?.("v")} disabled={!canDistribute} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={GroupIcon} label="Group" hint="Group (Ctrl+G)" onClick={onGroup} />
-            <RibBtn icon={Ungroup} label="Ungroup" hint="Ungroup (Ctrl+Shift+G)" onClick={onUngroup} />
+            <RibBtn icon={GroupIcon} label="Group" hint="Group (Ctrl+G)" onClick={onGroup} disabled={!hasMulti} />
+            <RibBtn icon={Ungroup} label="Ungroup" hint="Ungroup (Ctrl+Shift+G)" onClick={onUngroup} disabled={!hasSel} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={Paintbrush} label="Copy Style" onClick={onCopyStyle} />
-            <RibBtn icon={Droplet} label="Paste Style" onClick={onPasteStyle} />
+            <RibBtn icon={Paintbrush} label="Copy Style" onClick={onCopyStyle} disabled={!hasSel} />
+            <RibBtn icon={Droplet} label="Paste Style" onClick={onPasteStyle} disabled={!canPasteStyle} />
           </Group>
           <Sep />
           <Group>
