@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Package,
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 function DashboardPage() {
   const { user } = Route.useRouteContext();
+  const navigate = useNavigate();
 
   const profileQ = useQuery({
     queryKey: ["profile", user.id],
@@ -115,7 +116,7 @@ function DashboardPage() {
               icon={Plus}
               label="Add Product"
               hint="Create master product data"
-              onClick={() => notAvailable("Add Product", "Build 02")}
+              onClick={() => navigate({ to: "/products" })}
             />
             <QuickAction
               icon={PenTool}
