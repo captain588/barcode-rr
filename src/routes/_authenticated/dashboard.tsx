@@ -31,6 +31,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 function DashboardPage() {
   const { user } = Route.useRouteContext();
+  const navigate = useNavigate();
 
   const profileQ = useQuery({
     queryKey: ["profile", user.id],
