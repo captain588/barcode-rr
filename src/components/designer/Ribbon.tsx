@@ -131,6 +131,10 @@ type Props = {
   saving?: boolean;
   dirty?: boolean;
   menu?: MenuActions;
+  selectionCount?: number;
+  hasStyleClipboard?: boolean;
+  alignToCanvas?: boolean;
+  onToggleAlignToCanvas?: (v: boolean) => void;
 };
 
 export function Ribbon({
