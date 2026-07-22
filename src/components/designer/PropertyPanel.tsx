@@ -11,7 +11,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { BarcodeProps, DesignObject, TextProps } from "./types";
+import { LayersPanel } from "./LayersPanel";
+
 
 export function PropertyPanel() {
   const objects = useDesigner((s) => s.objects);
