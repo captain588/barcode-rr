@@ -312,6 +312,14 @@ function CommandPalette({
           >
             <LayoutDashboard className="mr-2 h-4 w-4" /> Dashboard
           </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              navigate({ to: "/products" });
+            }}
+          >
+            <Package className="mr-2 h-4 w-4" /> Products
+          </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Coming soon">
           {NAV.filter((n) => !n.enabled).map((n) => (
