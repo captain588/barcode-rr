@@ -128,7 +128,7 @@ function DashboardPage() {
               icon={Printer}
               label="Print Labels"
               hint="Send to printer"
-              onClick={() => notAvailable("Print Labels", "Build 04")}
+              onClick={() => navigate({ to: "/print" })}
             />
           </CardContent>
         </Card>
