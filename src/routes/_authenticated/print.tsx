@@ -208,6 +208,11 @@ function PrintWorkspace() {
     return templatesQ.data?.find((t) => t.id === profileQ.data!.template_id) ?? null;
   }, [profileQ.data, templatesQ.data]);
 
+  const activeSheet = useMemo(() => {
+    if (!profileQ.data?.label_sheet_id) return null;
+    return sheetsQ.data?.find((s) => s.id === profileQ.data!.label_sheet_id) ?? null;
+  }, [profileQ.data, sheetsQ.data]);
+
   const objectsQ = useQuery({
     queryKey: ["print_template_objects", activeTemplate?.id],
     enabled: !!activeTemplate?.id,
