@@ -92,6 +92,14 @@ function DesignerPage() {
 
   const store = useDesigner;
   const dirty = useDesigner((s) => s.dirty);
+  const selectionCount = useDesigner((s) => s.selectedIds.length);
+  const hasStyleClipboard = useDesigner((s) => s.styleClipboard !== null);
+  const [alignToCanvas, setAlignToCanvas] = useState<boolean>(() => {
+    try { return localStorage.getItem("designer:alignToCanvas") === "1"; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("designer:alignToCanvas", alignToCanvas ? "1" : "0"); } catch { /* noop */ }
+  }, [alignToCanvas]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? ""));
@@ -582,6 +590,14 @@ function DesignerPage() {
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
         if (!store.getState().selectedIds.length) return;
         e.preventDefault();
+        if (e.altKey) {
+          const mode = alignToCanvas ? "canvas" : "first";
+          if (e.key === "ArrowLeft") store.getState().align("left", mode);
+          else if (e.key === "ArrowRight") store.getState().align("right", mode);
+          else if (e.key === "ArrowUp") store.getState().align("top", mode);
+          else store.getState().align("bottom", mode);
+          return;
+        }
         const step = e.shiftKey ? 10 : 1;
         const mmStep = step / BASE_PX_PER_MM;
         const dx = e.key === "ArrowLeft" ? -mmStep : e.key === "ArrowRight" ? mmStep : 0;
@@ -592,7 +608,7 @@ function DesignerPage() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doSave, saveAs, findObject, store, navigate]);
+  }, [doSave, saveAs, findObject, store, navigate, alignToCanvas]);
 
   // Warn on unload if dirty
   useEffect(() => {
@@ -662,7 +678,7 @@ function DesignerPage() {
         onCopy={() => store.getState().copy()}
         onPaste={() => store.getState().paste()}
         onDelete={() => store.getState().deleteSelected()}
-        onAlign={(e) => store.getState().align(e)}
+        onAlign={(e) => store.getState().align(e, alignToCanvas ? "canvas" : "first")}
         onDistribute={(a) => store.getState().distribute(a)}
         onGroup={() => store.getState().group()}
         onUngroup={() => store.getState().ungroup()}
@@ -672,6 +688,10 @@ function DesignerPage() {
         saving={saving}
         dirty={dirty}
         menu={menu}
+        selectionCount={selectionCount}
+        hasStyleClipboard={hasStyleClipboard}
+        alignToCanvas={alignToCanvas}
+        onToggleAlignToCanvas={setAlignToCanvas}
       />
       <ProductHeaderBar
         product={activeProduct}

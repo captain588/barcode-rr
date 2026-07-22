@@ -131,6 +131,10 @@ type Props = {
   saving?: boolean;
   dirty?: boolean;
   menu?: MenuActions;
+  selectionCount?: number;
+  hasStyleClipboard?: boolean;
+  alignToCanvas?: boolean;
+  onToggleAlignToCanvas?: (v: boolean) => void;
 };
 
 export function Ribbon({
@@ -161,7 +165,16 @@ export function Ribbon({
   saving,
   dirty,
   menu,
+  selectionCount = 0,
+  hasStyleClipboard = false,
+  alignToCanvas = false,
+  onToggleAlignToCanvas,
 }: Props) {
+  const hasSel = selectionCount > 0;
+  const hasMulti = selectionCount > 1;
+  const canDistribute = selectionCount >= 3;
+  const canAlign = alignToCanvas ? hasSel : hasMulti || hasSel; // single obj aligns to canvas
+  const canPasteStyle = hasSel && hasStyleClipboard;
   return (
     <TooltipProvider delayDuration={150}>
       <div className="border-b border-slate-200 bg-gradient-to-b from-white to-slate-50">
@@ -257,6 +270,13 @@ export function Ribbon({
                 <DropdownMenuCheckboxItem checked={menu.showStatusBar} onCheckedChange={menu.onToggleStatusBar}>
                   Status Bar
                 </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuCheckboxItem
+                  checked={alignToCanvas}
+                  onCheckedChange={(v) => onToggleAlignToCanvas?.(!!v)}
+                >
+                  Align relative to Canvas
+                </DropdownMenuCheckboxItem>
               </>
             )}
           </MenuTab>
@@ -334,27 +354,33 @@ export function Ribbon({
           <MenuTab label="Arrange">
             {menu && (
               <>
-                <DropdownMenuItem onClick={menu.onBringForward}>Bring Forward</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onSendBackward}>Send Backward</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onBringToFront}>Bring To Front</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onSendToBack}>Send To Back</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onBringForward} disabled={!hasSel}>Bring Forward</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onSendBackward} disabled={!hasSel}>Send Backward</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onBringToFront} disabled={!hasSel}>Bring To Front</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onSendToBack} disabled={!hasSel}>Send To Back</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => onAlign?.("left")}>Align Left</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("right")}>Align Right</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("top")}>Align Top</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("bottom")}>Align Bottom</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("hcenter")}>Center Horizontal</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("vcenter")}>Center Vertical</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("left")} disabled={!canAlign}>Align Left <Sh k="Alt+←" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("right")} disabled={!canAlign}>Align Right <Sh k="Alt+→" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("top")} disabled={!canAlign}>Align Top <Sh k="Alt+↑" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("bottom")} disabled={!canAlign}>Align Bottom <Sh k="Alt+↓" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("hcenter")} disabled={!canAlign}>Center Horizontal</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("vcenter")} disabled={!canAlign}>Center Vertical</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={onGroup}>Group <Sh k="Ctrl+G" /></DropdownMenuItem>
-                <DropdownMenuItem onClick={onUngroup}>Ungroup <Sh k="Ctrl+Shift+G" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onDistribute?.("h")} disabled={!canDistribute}>Distribute Horizontally</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onDistribute?.("v")} disabled={!canDistribute}>Distribute Vertically</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={menu.onLockToggle}>Lock / Unlock</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onHideToggle}>Hide / Show</DropdownMenuItem>
+                <DropdownMenuItem onClick={onGroup} disabled={!hasMulti}>Group <Sh k="Ctrl+G" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={onUngroup} disabled={!hasSel}>Ungroup <Sh k="Ctrl+Shift+G" /></DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => menu.onRotate(90)}>Rotate 90°</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => menu.onRotate(180)}>Rotate 180°</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => menu.onRotate(270)}>Rotate 270°</DropdownMenuItem>
+                <DropdownMenuItem onClick={onCopyStyle} disabled={!hasSel}>Copy Style</DropdownMenuItem>
+                <DropdownMenuItem onClick={onPasteStyle} disabled={!canPasteStyle}>Paste Style</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={menu.onLockToggle} disabled={!hasSel}>Lock / Unlock</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onHideToggle} disabled={!hasSel}>Hide / Show</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => menu.onRotate(90)} disabled={!hasSel}>Rotate 90°</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => menu.onRotate(180)} disabled={!hasSel}>Rotate 180°</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => menu.onRotate(270)} disabled={!hasSel}>Rotate 270°</DropdownMenuItem>
               </>
             )}
           </MenuTab>
@@ -374,33 +400,33 @@ export function Ribbon({
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={Copy} label="Copy" onClick={onCopy} />
+            <RibBtn icon={Copy} label="Copy" onClick={onCopy} disabled={!hasSel} />
             <RibBtn icon={ClipboardPaste} label="Paste" onClick={onPaste} />
-            <RibBtn icon={Trash2} label="Delete" onClick={onDelete} />
+            <RibBtn icon={Trash2} label="Delete" onClick={onDelete} disabled={!hasSel} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={AlignLeft} label="Left" hint="Align Left" onClick={() => onAlign?.("left")} />
-            <RibBtn icon={AlignCenter} label="H Center" hint="Align Horizontal Center" onClick={() => onAlign?.("hcenter")} />
-            <RibBtn icon={AlignRight} label="Right" hint="Align Right" onClick={() => onAlign?.("right")} />
-            <RibBtn icon={AlignStartVertical} label="Top" hint="Align Top" onClick={() => onAlign?.("top")} />
-            <RibBtn icon={AlignCenterVertical} label="V Center" hint="Align Vertical Center" onClick={() => onAlign?.("vcenter")} />
-            <RibBtn icon={AlignEndVertical} label="Bottom" hint="Align Bottom" onClick={() => onAlign?.("bottom")} />
+            <RibBtn icon={AlignLeft} label="Left" hint={`Align Left${alignToCanvas ? " (Canvas)" : ""} · Alt+←`} onClick={() => onAlign?.("left")} disabled={!canAlign} />
+            <RibBtn icon={AlignCenter} label="H Center" hint="Align Horizontal Center" onClick={() => onAlign?.("hcenter")} disabled={!canAlign} />
+            <RibBtn icon={AlignRight} label="Right" hint="Align Right · Alt+→" onClick={() => onAlign?.("right")} disabled={!canAlign} />
+            <RibBtn icon={AlignStartVertical} label="Top" hint="Align Top · Alt+↑" onClick={() => onAlign?.("top")} disabled={!canAlign} />
+            <RibBtn icon={AlignCenterVertical} label="V Center" hint="Align Vertical Center" onClick={() => onAlign?.("vcenter")} disabled={!canAlign} />
+            <RibBtn icon={AlignEndVertical} label="Bottom" hint="Align Bottom · Alt+↓" onClick={() => onAlign?.("bottom")} disabled={!canAlign} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={AlignHorizontalDistributeCenter} label="Dist H" hint="Distribute Horizontally" onClick={() => onDistribute?.("h")} />
-            <RibBtn icon={AlignVerticalDistributeCenter} label="Dist V" hint="Distribute Vertically" onClick={() => onDistribute?.("v")} />
+            <RibBtn icon={AlignHorizontalDistributeCenter} label="Dist H" hint="Distribute Horizontally (3+)" onClick={() => onDistribute?.("h")} disabled={!canDistribute} />
+            <RibBtn icon={AlignVerticalDistributeCenter} label="Dist V" hint="Distribute Vertically (3+)" onClick={() => onDistribute?.("v")} disabled={!canDistribute} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={GroupIcon} label="Group" hint="Group (Ctrl+G)" onClick={onGroup} />
-            <RibBtn icon={Ungroup} label="Ungroup" hint="Ungroup (Ctrl+Shift+G)" onClick={onUngroup} />
+            <RibBtn icon={GroupIcon} label="Group" hint="Group (Ctrl+G)" onClick={onGroup} disabled={!hasMulti} />
+            <RibBtn icon={Ungroup} label="Ungroup" hint="Ungroup (Ctrl+Shift+G)" onClick={onUngroup} disabled={!hasSel} />
           </Group>
           <Sep />
           <Group>
-            <RibBtn icon={Paintbrush} label="Copy Style" onClick={onCopyStyle} />
-            <RibBtn icon={Droplet} label="Paste Style" onClick={onPasteStyle} />
+            <RibBtn icon={Paintbrush} label="Copy Style" onClick={onCopyStyle} disabled={!hasSel} />
+            <RibBtn icon={Droplet} label="Paste Style" onClick={onPasteStyle} disabled={!canPasteStyle} />
           </Group>
           <Sep />
           <Group>
