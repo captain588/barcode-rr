@@ -58,7 +58,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, enabled: true },
   { to: "/products", label: "Products", icon: Package, enabled: true },
-  { to: "/designer", label: "Label Designer", icon: PenTool, enabled: false, build: "Build 03" },
+  { to: "/templates", label: "Label Designer", icon: PenTool, enabled: true },
   { to: "/print", label: "Print", icon: Printer, enabled: false, build: "Build 04" },
   { to: "/settings", label: "Settings", icon: SettingsIcon, enabled: false, build: "Later" },
 ];
@@ -319,6 +319,14 @@ function CommandPalette({
             }}
           >
             <Package className="mr-2 h-4 w-4" /> Products
+          </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              navigate({ to: "/templates" });
+            }}
+          >
+            <PenTool className="mr-2 h-4 w-4" /> Label Designer
           </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Coming soon">
