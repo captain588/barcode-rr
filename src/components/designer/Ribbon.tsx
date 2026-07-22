@@ -87,6 +87,12 @@ export type MenuActions = {
   // Insert
   onInsert: (type: ObjectType, opts?: { propsOverride?: Record<string, unknown>; name?: string }) => void;
   onInsertDynamic: (fieldKey: string) => void;
+  // Data
+  onSelectProduct: () => void;
+  onRefreshProduct: () => void;
+  onClearProduct: () => void;
+  onManageFields: () => void;
+  activeProductLabel: string | null;
   // Arrange
   onBringForward: () => void;
   onSendBackward: () => void;
