@@ -134,6 +134,12 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     }
   }
 
+  if (drawn !== total) {
+    throw new Error(
+      `Grid engine mismatch: expected ${total} labels, rendered ${drawn}.`,
+    );
+  }
+
   return doc;
 }
 
@@ -414,10 +420,32 @@ function drawBarcode(
 
   doc.setFillColor(0, 0, 0);
   for (const r of rects) {
+    // JsBarcode emits a full-size background <rect> with style="fill:transparent;"
+    // as the first child. Filling that rect black would paint over the entire
+    // barcode area — skip any rect whose fill is transparent, "none", or
+    // explicitly non-black.
+    const style = (r.getAttribute("style") || "").toLowerCase();
+    const fillAttr = (r.getAttribute("fill") || "").toLowerCase();
+    const isTransparent =
+      style.includes("fill:transparent") ||
+      style.includes("fill:none") ||
+      fillAttr === "transparent" ||
+      fillAttr === "none";
+    const isNonBlack =
+      (fillAttr && fillAttr !== "black" && fillAttr !== "#000" && fillAttr !== "#000000") ||
+      (style.includes("fill:") &&
+        !style.includes("fill:black") &&
+        !style.includes("fill:#000") &&
+        !style.includes("fill:rgb(0,0,0)") &&
+        !style.includes("fill:transparent") &&
+        !style.includes("fill:none"));
+    if (isTransparent || isNonBlack) continue;
+
     const rx = Number(r.getAttribute("x") || 0);
     const ry = Number(r.getAttribute("y") || 0);
     const rw = Number(r.getAttribute("width") || 0);
     const rh = Number(r.getAttribute("height") || 0);
+    if (!rw || !rh) continue;
     doc.rect(drawX + rx * sx, drawY + ry * sy, rw * sx, rh * sy, "F");
   }
 

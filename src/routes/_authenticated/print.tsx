@@ -672,8 +672,29 @@ function PrintWorkspace() {
                 <Input value={endSerial} readOnly placeholder="—" className="h-8 bg-slate-50" />
               </div>
             </div>
-            <div className="text-[11px] text-muted-foreground">
-              Total labels: <span className="font-semibold text-slate-700">{totalLabels}</span>
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+              <div>
+                Total labels: <span className="font-semibold text-slate-700">{totalLabels}</span>
+                {activeSheet && (
+                  <span className="ml-2 text-slate-400">
+                    · sheet holds {activeSheet.rows * activeSheet.columns}/page
+                  </span>
+                )}
+              </div>
+              {activeSheet && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 text-[10px]"
+                  onClick={() => {
+                    setCopies(activeSheet.rows * activeSheet.columns);
+                    setLabelsPerProduct(1);
+                  }}
+                >
+                  Fill sheet ({activeSheet.rows * activeSheet.columns})
+                </Button>
+              )}
             </div>
           </div>
 
