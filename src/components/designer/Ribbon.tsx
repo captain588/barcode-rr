@@ -354,27 +354,33 @@ export function Ribbon({
           <MenuTab label="Arrange">
             {menu && (
               <>
-                <DropdownMenuItem onClick={menu.onBringForward}>Bring Forward</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onSendBackward}>Send Backward</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onBringToFront}>Bring To Front</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onSendToBack}>Send To Back</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onBringForward} disabled={!hasSel}>Bring Forward</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onSendBackward} disabled={!hasSel}>Send Backward</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onBringToFront} disabled={!hasSel}>Bring To Front</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onSendToBack} disabled={!hasSel}>Send To Back</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => onAlign?.("left")}>Align Left</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("right")}>Align Right</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("top")}>Align Top</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("bottom")}>Align Bottom</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("hcenter")}>Center Horizontal</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAlign?.("vcenter")}>Center Vertical</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("left")} disabled={!canAlign}>Align Left <Sh k="Alt+←" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("right")} disabled={!canAlign}>Align Right <Sh k="Alt+→" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("top")} disabled={!canAlign}>Align Top <Sh k="Alt+↑" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("bottom")} disabled={!canAlign}>Align Bottom <Sh k="Alt+↓" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("hcenter")} disabled={!canAlign}>Center Horizontal</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onAlign?.("vcenter")} disabled={!canAlign}>Center Vertical</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={onGroup}>Group <Sh k="Ctrl+G" /></DropdownMenuItem>
-                <DropdownMenuItem onClick={onUngroup}>Ungroup <Sh k="Ctrl+Shift+G" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onDistribute?.("h")} disabled={!canDistribute}>Distribute Horizontally</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onDistribute?.("v")} disabled={!canDistribute}>Distribute Vertically</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={menu.onLockToggle}>Lock / Unlock</DropdownMenuItem>
-                <DropdownMenuItem onClick={menu.onHideToggle}>Hide / Show</DropdownMenuItem>
+                <DropdownMenuItem onClick={onGroup} disabled={!hasMulti}>Group <Sh k="Ctrl+G" /></DropdownMenuItem>
+                <DropdownMenuItem onClick={onUngroup} disabled={!hasSel}>Ungroup <Sh k="Ctrl+Shift+G" /></DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => menu.onRotate(90)}>Rotate 90°</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => menu.onRotate(180)}>Rotate 180°</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => menu.onRotate(270)}>Rotate 270°</DropdownMenuItem>
+                <DropdownMenuItem onClick={onCopyStyle} disabled={!hasSel}>Copy Style</DropdownMenuItem>
+                <DropdownMenuItem onClick={onPasteStyle} disabled={!canPasteStyle}>Paste Style</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={menu.onLockToggle} disabled={!hasSel}>Lock / Unlock</DropdownMenuItem>
+                <DropdownMenuItem onClick={menu.onHideToggle} disabled={!hasSel}>Hide / Show</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => menu.onRotate(90)} disabled={!hasSel}>Rotate 90°</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => menu.onRotate(180)} disabled={!hasSel}>Rotate 180°</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => menu.onRotate(270)} disabled={!hasSel}>Rotate 270°</DropdownMenuItem>
               </>
             )}
           </MenuTab>
