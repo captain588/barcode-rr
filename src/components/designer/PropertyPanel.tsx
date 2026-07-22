@@ -91,7 +91,7 @@ export function PropertyPanel() {
             </div>
           </Section>
 
-          {obj.type === "barcode" && <BarcodeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} onRot={(r) => { commit(); updateObject(obj.id, { rotation: r }); }} />}
+          {obj.type === "barcode" && <BarcodeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
           {obj.type === "qr" && <QrSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
           {(obj.type === "text" || obj.type === "dynamic") && <TextSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
           {(obj.type === "rect" || obj.type === "circle" || obj.type === "line") && <ShapeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
