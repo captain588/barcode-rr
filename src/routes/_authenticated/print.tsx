@@ -974,3 +974,120 @@ function ProfileDialog({
     </Dialog>
   );
 }
+
+// ---------------- Internal Grid Engine (full-sheet preview) ----------------
+function SheetPreviewDialog({
+  open,
+  onOpenChange,
+  template,
+  sheet,
+  objects,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  template: TemplateRow;
+  sheet: SheetRow;
+  objects: DesignObject[];
+}) {
+  const [tplW, tplH] =
+    template.orientation === "portrait" &&
+    Number(template.label_width_mm) > Number(template.label_height_mm)
+      ? [Number(template.label_height_mm), Number(template.label_width_mm)]
+      : [Number(template.label_width_mm), Number(template.label_height_mm)];
+
+  const cells = useMemo(() => {
+    const pitchX = Number(sheet.label_width_mm) + Number(sheet.h_gap_mm);
+    const pitchY = Number(sheet.label_height_mm) + Number(sheet.v_gap_mm);
+    const list: Array<{ n: number; x: number; y: number }> = [];
+    let n = 1;
+    for (let r = 0; r < sheet.rows; r++) {
+      for (let c = 0; c < sheet.columns; c++) {
+        list.push({
+          n: n++,
+          x: Number(sheet.left_margin_mm) + c * pitchX,
+          y: Number(sheet.top_margin_mm) + r * pitchY,
+        });
+      }
+    }
+    return list;
+  }, [sheet]);
+
+  // Fit-to-dialog scale
+  const scale = useMemo(() => {
+    const maxW = 900;
+    const maxH = 620;
+    return Math.min(maxW / Number(sheet.paper_width_mm), maxH / Number(sheet.paper_height_mm));
+  }, [sheet]);
+
+  const paperW = Number(sheet.paper_width_mm) * scale;
+  const paperH = Number(sheet.paper_height_mm) * scale;
+  const cellW = Number(sheet.label_width_mm) * scale;
+  const cellH = Number(sheet.label_height_mm) * scale;
+  const offsetX = (Number(sheet.label_width_mm) - tplW) / 2;
+  const offsetY = (Number(sheet.label_height_mm) - tplH) / 2;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[960px]">
+        <DialogHeader>
+          <DialogTitle>
+            Full Sheet Preview · {sheet.sheet_name}{" "}
+            <span className="text-xs text-muted-foreground font-normal">
+              ({sheet.rows}×{sheet.columns} · {cells.length} labels)
+            </span>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="bg-slate-100 p-4 flex items-center justify-center overflow-auto">
+          <div
+            className="bg-white shadow-2xl relative"
+            style={{ width: paperW, height: paperH }}
+          >
+            <div className="absolute inset-0 border border-slate-300 pointer-events-none" />
+            {cells.map((c) => (
+              <div
+                key={c.n}
+                className="absolute overflow-hidden border border-dashed border-slate-300"
+                style={{ left: c.x * scale, top: c.y * scale, width: cellW, height: cellH }}
+              >
+                <div
+                  className="absolute"
+                  style={{
+                    left: Math.max(0, offsetX) * scale,
+                    top: Math.max(0, offsetY) * scale,
+                    width: tplW * scale,
+                    height: tplH * scale,
+                  }}
+                >
+                  {objects
+                    .filter((o) => o.visible)
+                    .map((o) => (
+                      <div
+                        key={`${c.n}-${o.id}`}
+                        style={{
+                          position: "absolute",
+                          left: o.x * scale,
+                          top: o.y * scale,
+                          width: o.w * scale,
+                          height: o.h * scale,
+                          opacity: o.opacity,
+                          transform: o.rotation ? `rotate(${o.rotation}deg)` : undefined,
+                          transformOrigin: "center center",
+                        }}
+                      >
+                        <ObjectRenderer obj={o} />
+                      </div>
+                    ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
