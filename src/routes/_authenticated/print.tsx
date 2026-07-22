@@ -172,6 +172,40 @@ function PrintWorkspace() {
     reused: boolean;
   } | null>(null);
 
+  // Printer + print-settings state
+  const [printerMgrOpen, setPrinterMgrOpen] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);
+  const [calPrinter, setCalPrinter] = useState<PrinterRow | null>(null);
+  const [selectedPrinterId, setSelectedPrinterId] = useState<string | null>(null);
+  const [printMode, setPrintMode] = useState<"actual" | "fit">("actual");
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [orientationPref, setOrientationPref] = useState<"auto" | "portrait" | "landscape">("auto");
+  const [collate, setCollate] = useState(true);
+  const [settingsCopies, setSettingsCopies] = useState(1);
+
+  const printersQ = useQuery({
+    queryKey: ["printers"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("printers")
+        .select("*")
+        .order("is_default", { ascending: false })
+        .order("name");
+      if (error) throw error;
+      return (data ?? []) as PrinterRow[];
+    },
+  });
+
+  const activePrinter = useMemo<PrinterRow | null>(() => {
+    const list = printersQ.data ?? [];
+    if (list.length === 0) return null;
+    if (selectedPrinterId) {
+      return list.find((p) => p.id === selectedPrinterId) ?? null;
+    }
+    return list.find((p) => p.is_default) ?? list[0] ?? null;
+  }, [printersQ.data, selectedPrinterId]);
+
+
   // Product list
   const productsQ = useQuery({
     queryKey: ["print_products"],
