@@ -6,9 +6,9 @@ type State = {
   objects: DesignObject[];
   selectedIds: string[];
   clipboard: DesignObject[] | null;
+  styleClipboard: Record<string, unknown> | null;
   canvasW: number;
   canvasH: number;
-  // History
   past: DesignObject[][];
   future: DesignObject[][];
   dirty: boolean;
@@ -20,10 +20,13 @@ type Actions = {
   addObjectAt: (type: ObjectType, xMm: number, yMm: number) => string;
   updateObject: (id: string, patch: Partial<DesignObject>) => void;
   updateProps: (id: string, patch: Record<string, unknown>) => void;
+  renameObject: (id: string, name: string) => void;
   select: (ids: string[]) => void;
   toggleSelect: (id: string) => void;
   selectAll: () => void;
   clearSelection: () => void;
+  selectWithGroup: (id: string, additive: boolean) => void;
+  expandSelectionToGroups: () => void;
   deleteSelected: () => void;
   moveSelected: (dxMm: number, dyMm: number) => void;
   copy: () => void;
@@ -33,10 +36,23 @@ type Actions = {
   sendBackward: () => void;
   bringToFront: () => void;
   sendToBack: () => void;
+  setLayerOrder: (orderedIds: string[]) => void;
   undo: () => void;
   redo: () => void;
-  commit: () => void; // push snapshot to history
+  commit: () => void;
   markClean: () => void;
+  // grouping
+  group: () => void;
+  ungroup: () => void;
+  // align / distribute
+  align: (edge: "left" | "right" | "hcenter" | "top" | "bottom" | "vcenter") => void;
+  distribute: (axis: "h" | "v") => void;
+  // style
+  copyStyle: () => void;
+  pasteStyle: () => void;
+  // lock / visibility
+  toggleLock: (id: string) => void;
+  toggleVisible: (id: string) => void;
 };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -56,10 +72,24 @@ function clampToCanvas(o: DesignObject, w: number, h: number): DesignObject {
   return { ...o, x: nx, y: ny, w: nw, h: nh };
 }
 
+const STYLE_KEYS_COMMON = ["rotation", "opacity"] as const;
+const STYLE_PROP_KEYS: Record<string, string[]> = {
+  barcode: ["symbology", "humanReadable", "textPosition", "quietZone", "barWidth", "orientation"],
+  qr: ["ecc"],
+  text: ["fontFamily", "fontSize", "bold", "italic", "underline", "align", "color"],
+  dynamic: ["fontFamily", "fontSize", "bold", "italic", "underline", "align", "color"],
+  rect: ["strokeColor", "strokeWidth", "fillColor"],
+  line: ["strokeColor", "strokeWidth"],
+  circle: ["strokeColor", "strokeWidth", "fillColor"],
+  image: ["fit"],
+  logo: ["fit"],
+};
+
 export const useDesigner = create<State & Actions>((set, get) => ({
   objects: [],
   selectedIds: [],
   clipboard: null,
+  styleClipboard: null,
   canvasW: 100,
   canvasH: 50,
   past: [],
@@ -107,6 +137,8 @@ export const useDesigner = create<State & Actions>((set, get) => ({
       visible: true,
       opacity: 1,
       props: def.props,
+      name: `${type[0].toUpperCase()}${type.slice(1)} ${s.objects.length + 1}`,
+      groupId: null,
     };
     set({ objects: [...s.objects, obj], selectedIds: [id] });
     return id;
@@ -132,6 +164,14 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     });
   },
 
+  renameObject: (id, name) => {
+    const s = get();
+    set({
+      objects: s.objects.map((o) => (o.id === id ? { ...o, name } : o)),
+      dirty: true,
+    });
+  },
+
   select: (ids) => set({ selectedIds: ids }),
   toggleSelect: (id) => {
     const s = get();
@@ -141,8 +181,44 @@ export const useDesigner = create<State & Actions>((set, get) => ({
         : [...s.selectedIds, id],
     });
   },
-  selectAll: () => set({ selectedIds: get().objects.map((o) => o.id) }),
+  selectAll: () =>
+    set({
+      selectedIds: get()
+        .objects.filter((o) => o.visible && !o.locked)
+        .map((o) => o.id),
+    }),
   clearSelection: () => set({ selectedIds: [] }),
+
+  selectWithGroup: (id, additive) => {
+    const s = get();
+    const obj = s.objects.find((o) => o.id === id);
+    if (!obj) return;
+    const groupMembers = obj.groupId
+      ? s.objects.filter((o) => o.groupId === obj.groupId).map((o) => o.id)
+      : [id];
+    if (additive) {
+      const cur = new Set(s.selectedIds);
+      const allIncluded = groupMembers.every((g) => cur.has(g));
+      if (allIncluded) groupMembers.forEach((g) => cur.delete(g));
+      else groupMembers.forEach((g) => cur.add(g));
+      set({ selectedIds: Array.from(cur) });
+    } else {
+      set({ selectedIds: groupMembers });
+    }
+  },
+
+  expandSelectionToGroups: () => {
+    const s = get();
+    const ids = new Set(s.selectedIds);
+    const groups = new Set<string>();
+    s.objects.forEach((o) => {
+      if (ids.has(o.id) && o.groupId) groups.add(o.groupId);
+    });
+    s.objects.forEach((o) => {
+      if (o.groupId && groups.has(o.groupId)) ids.add(o.id);
+    });
+    set({ selectedIds: Array.from(ids) });
+  },
 
   deleteSelected: () => {
     const s = get();
@@ -177,13 +253,23 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     const s = get();
     if (!s.clipboard?.length) return;
     get().commit();
-    const newObjs = s.clipboard.map((o, i) => ({
-      ...clone(o),
-      id: crypto.randomUUID(),
-      x: Math.min(s.canvasW - o.w, o.x + 2),
-      y: Math.min(s.canvasH - o.h, o.y + 2),
-      layer: s.objects.length + i,
-    }));
+    // remap group ids so pasted group is distinct
+    const groupMap = new Map<string, string>();
+    const newObjs = s.clipboard.map((o, i) => {
+      let gid: string | null = o.groupId ?? null;
+      if (gid) {
+        if (!groupMap.has(gid)) groupMap.set(gid, crypto.randomUUID());
+        gid = groupMap.get(gid)!;
+      }
+      return {
+        ...clone(o),
+        id: crypto.randomUUID(),
+        x: Math.min(s.canvasW - o.w, o.x + 2),
+        y: Math.min(s.canvasH - o.h, o.y + 2),
+        layer: s.objects.length + i,
+        groupId: gid,
+      };
+    });
     set({
       objects: [...s.objects, ...newObjs],
       selectedIds: newObjs.map((o) => o.id),
@@ -195,13 +281,22 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     if (!s.selectedIds.length) return;
     get().commit();
     const items = s.objects.filter((o) => s.selectedIds.includes(o.id));
-    const dupes = items.map((o, i) => ({
-      ...clone(o),
-      id: crypto.randomUUID(),
-      x: Math.min(s.canvasW - o.w, o.x + 2),
-      y: Math.min(s.canvasH - o.h, o.y + 2),
-      layer: s.objects.length + i,
-    }));
+    const groupMap = new Map<string, string>();
+    const dupes = items.map((o, i) => {
+      let gid: string | null = o.groupId ?? null;
+      if (gid) {
+        if (!groupMap.has(gid)) groupMap.set(gid, crypto.randomUUID());
+        gid = groupMap.get(gid)!;
+      }
+      return {
+        ...clone(o),
+        id: crypto.randomUUID(),
+        x: Math.min(s.canvasW - o.w, o.x + 2),
+        y: Math.min(s.canvasH - o.h, o.y + 2),
+        layer: s.objects.length + i,
+        groupId: gid,
+      };
+    });
     set({
       objects: [...s.objects, ...dupes],
       selectedIds: dupes.map((o) => o.id),
@@ -258,6 +353,20 @@ export const useDesigner = create<State & Actions>((set, get) => ({
     set({ objects: reorder([...sel, ...rest]) });
   },
 
+  setLayerOrder: (orderedIds) => {
+    const s = get();
+    get().commit();
+    const byId = new Map(s.objects.map((o) => [o.id, o]));
+    const next = orderedIds
+      .map((id, i) => (byId.get(id) ? { ...byId.get(id)!, layer: i } : null))
+      .filter(Boolean) as DesignObject[];
+    // preserve any missing
+    s.objects.forEach((o) => {
+      if (!orderedIds.includes(o.id)) next.push({ ...o, layer: next.length });
+    });
+    set({ objects: reorder(next) });
+  },
+
   undo: () => {
     const s = get();
     if (!s.past.length) return;
@@ -278,6 +387,153 @@ export const useDesigner = create<State & Actions>((set, get) => ({
       past: [...s.past, clone(s.objects)],
       future: s.future.slice(1),
       objects: next,
+      dirty: true,
+    });
+  },
+
+  group: () => {
+    const s = get();
+    if (s.selectedIds.length < 2) return;
+    get().commit();
+    const gid = crypto.randomUUID();
+    set({
+      objects: s.objects.map((o) =>
+        s.selectedIds.includes(o.id) ? { ...o, groupId: gid } : o,
+      ),
+      dirty: true,
+    });
+  },
+
+  ungroup: () => {
+    const s = get();
+    if (!s.selectedIds.length) return;
+    get().commit();
+    const gids = new Set(
+      s.objects.filter((o) => s.selectedIds.includes(o.id) && o.groupId).map((o) => o.groupId!),
+    );
+    if (!gids.size) return;
+    set({
+      objects: s.objects.map((o) =>
+        o.groupId && gids.has(o.groupId) ? { ...o, groupId: null } : o,
+      ),
+      dirty: true,
+    });
+  },
+
+  align: (edge) => {
+    const s = get();
+    const sel = s.objects.filter((o) => s.selectedIds.includes(o.id));
+    if (sel.length < 2) return;
+    get().commit();
+    const xs = sel.map((o) => o.x);
+    const rights = sel.map((o) => o.x + o.w);
+    const ys = sel.map((o) => o.y);
+    const bottoms = sel.map((o) => o.y + o.h);
+    const minX = Math.min(...xs);
+    const maxR = Math.max(...rights);
+    const minY = Math.min(...ys);
+    const maxB = Math.max(...bottoms);
+    const cx = (minX + maxR) / 2;
+    const cy = (minY + maxB) / 2;
+    set({
+      objects: s.objects.map((o) => {
+        if (!s.selectedIds.includes(o.id)) return o;
+        let { x, y } = o;
+        if (edge === "left") x = minX;
+        else if (edge === "right") x = maxR - o.w;
+        else if (edge === "hcenter") x = cx - o.w / 2;
+        else if (edge === "top") y = minY;
+        else if (edge === "bottom") y = maxB - o.h;
+        else if (edge === "vcenter") y = cy - o.h / 2;
+        return clampToCanvas({ ...o, x, y }, s.canvasW, s.canvasH);
+      }),
+      dirty: true,
+    });
+  },
+
+  distribute: (axis) => {
+    const s = get();
+    const sel = s.objects.filter((o) => s.selectedIds.includes(o.id));
+    if (sel.length < 3) return;
+    get().commit();
+    const sorted = [...sel].sort((a, b) =>
+      axis === "h" ? a.x + a.w / 2 - (b.x + b.w / 2) : a.y + a.h / 2 - (b.y + b.h / 2),
+    );
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const startC =
+      axis === "h" ? first.x + first.w / 2 : first.y + first.h / 2;
+    const endC =
+      axis === "h" ? last.x + last.w / 2 : last.y + last.h / 2;
+    const step = (endC - startC) / (sorted.length - 1);
+    const map = new Map<string, DesignObject>();
+    sorted.forEach((o, i) => {
+      if (i === 0 || i === sorted.length - 1) return;
+      const c = startC + step * i;
+      if (axis === "h") map.set(o.id, { ...o, x: c - o.w / 2 });
+      else map.set(o.id, { ...o, y: c - o.h / 2 });
+    });
+    set({
+      objects: s.objects.map((o) =>
+        map.has(o.id) ? clampToCanvas(map.get(o.id)!, s.canvasW, s.canvasH) : o,
+      ),
+      dirty: true,
+    });
+  },
+
+  copyStyle: () => {
+    const s = get();
+    const first = s.objects.find((o) => s.selectedIds.includes(o.id));
+    if (!first) return;
+    const style: Record<string, unknown> = {
+      __type: first.type,
+      rotation: first.rotation,
+      opacity: first.opacity,
+      props: {} as Record<string, unknown>,
+    };
+    const keys = STYLE_PROP_KEYS[first.type] ?? [];
+    for (const k of keys) {
+      (style.props as Record<string, unknown>)[k] = (first.props as Record<string, unknown>)[k];
+    }
+    set({ styleClipboard: style });
+  },
+
+  pasteStyle: () => {
+    const s = get();
+    if (!s.styleClipboard || !s.selectedIds.length) return;
+    get().commit();
+    const src = s.styleClipboard;
+    const srcProps = (src.props as Record<string, unknown>) || {};
+    set({
+      objects: s.objects.map((o) => {
+        if (!s.selectedIds.includes(o.id)) return o;
+        const keys = STYLE_PROP_KEYS[o.type] ?? [];
+        const nextProps = { ...o.props };
+        for (const k of keys) {
+          if (k in srcProps) nextProps[k] = srcProps[k];
+        }
+        const patch: Partial<DesignObject> = { props: nextProps };
+        for (const k of STYLE_KEYS_COMMON) {
+          if (k in src) (patch as Record<string, unknown>)[k] = (src as Record<string, unknown>)[k];
+        }
+        return { ...o, ...patch };
+      }),
+      dirty: true,
+    });
+  },
+
+  toggleLock: (id) => {
+    const s = get();
+    set({
+      objects: s.objects.map((o) => (o.id === id ? { ...o, locked: !o.locked } : o)),
+      dirty: true,
+    });
+  },
+  toggleVisible: (id) => {
+    const s = get();
+    set({
+      objects: s.objects.map((o) => (o.id === id ? { ...o, visible: !o.visible } : o)),
+      selectedIds: s.selectedIds.filter((sid) => sid !== id || s.objects.find((o) => o.id === id)?.visible === false),
       dirty: true,
     });
   },
