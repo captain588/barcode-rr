@@ -148,6 +148,10 @@ function PrintWorkspace() {
   const [sheetPreviewOpen, setSheetPreviewOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [queue, setQueue] = useState<PrintJob[]>([]);
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [pdfDoc, setPdfDoc] = useState<jsPDF | null>(null);
+  const [pdfInfo, setPdfInfo] = useState<PdfPreviewInfo | null>(null);
+  const [pdfFileName, setPdfFileName] = useState("label.pdf");
 
   // Product list
   const productsQ = useQuery({
