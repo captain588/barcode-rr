@@ -393,9 +393,25 @@ function PrintWorkspace() {
     };
     setQueue((q) => [job, ...q].slice(0, 50));
 
+    setPdfError(null);
+    setPdfDebug(null);
+    setPdfDoc(null);
+    setPdfInfo({
+      paperSize: activeSheet.paper_size,
+      paperWidthMm: Number(activeSheet.paper_width_mm),
+      paperHeightMm: Number(activeSheet.paper_height_mm),
+      rows: activeSheet.rows,
+      columns: activeSheet.columns,
+      totalLabels,
+      templateName: activeTemplate.template_name,
+      productName: selected.model_name,
+    });
+    setPdfOpen(true);
+
     try {
       // Yield to UI, then run generation (sync CPU work).
       await new Promise((r) => setTimeout(r, 0));
+      const t0 = performance.now();
       const doc = generateLabelSheetPdf({
         template: activeTemplate,
         sheet: activeSheet,
@@ -404,22 +420,31 @@ function PrintWorkspace() {
         productName: selected.model_name,
         totalLabels,
       });
+      const renderMs = performance.now() - t0;
       const fileName = `${activeTemplate.template_name}-${selected.product_code}-${new Date()
         .toISOString()
         .replace(/[:.]/g, "-")}.pdf`;
+
+      const barcodeCount =
+        objects.filter((o) => o.type === "barcode" || o.type === "qr").length * totalLabels;
+      const perPage = activeSheet.rows * activeSheet.columns;
+      const pageCount = Math.max(1, Math.ceil(totalLabels / perPage));
+      let byteSize = 0;
+      try {
+        byteSize = (doc.output("arraybuffer") as ArrayBuffer).byteLength;
+      } catch {
+        /* ignore */
+      }
+
       setPdfDoc(doc);
       setPdfFileName(fileName);
-      setPdfInfo({
-        paperSize: activeSheet.paper_size,
-        paperWidthMm: Number(activeSheet.paper_width_mm),
-        paperHeightMm: Number(activeSheet.paper_height_mm),
-        rows: activeSheet.rows,
-        columns: activeSheet.columns,
-        totalLabels,
-        templateName: activeTemplate.template_name,
-        productName: selected.model_name,
+      setPdfDebug({
+        renderMs,
+        objectCount: objects.length * totalLabels,
+        barcodeCount,
+        pageCount,
+        byteSize,
       });
-      setPdfOpen(true);
       setQueue((q) =>
         q.map((j) =>
           j.id === jobId
@@ -429,6 +454,7 @@ function PrintWorkspace() {
       );
     } catch (e: any) {
       const msg = e?.message ?? "PDF generation failed";
+      setPdfError(msg);
       setQueue((q) =>
         q.map((j) => (j.id === jobId ? { ...j, status: "failed", message: msg } : j)),
       );
