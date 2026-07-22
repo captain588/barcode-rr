@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-import { ObjectRenderer } from "@/components/designer/ObjectRenderer";
+import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
 import type { DesignObject } from "@/components/designer/types";
 import { useProductBinding, type BoundProduct } from "@/components/designer/productBinding";
 
