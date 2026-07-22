@@ -724,6 +724,15 @@ function PrintWorkspace() {
           objects={objectsQ.data ?? []}
         />
       )}
+
+      {/* Vector PDF preview (Build 05C) */}
+      <PdfPreviewDialog
+        open={pdfOpen}
+        onOpenChange={setPdfOpen}
+        doc={pdfDoc}
+        info={pdfInfo}
+        fileName={pdfFileName}
+      />
     </div>
   );
 
