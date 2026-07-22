@@ -175,8 +175,8 @@ function drawLabel(
       const a = cos, b = sin, c = -sin, d = cos;
       const e = cx - cx * cos + cy * sin;
       const f = cy - cx * sin - cy * cos;
-      const M = new doc.Matrix(a, b, c, d, e, f);
-      doc.setCurrentTransformationMatrix(M);
+      const M = new (doc as any).Matrix(a, b, c, d, e, f);
+      (doc as any).setCurrentTransformationMatrix(M);
     }
 
     try {
@@ -404,8 +404,8 @@ function drawBarcode(
     const a = cos, b = sin, c = -sin, d = cos;
     const e = cx - cx * cos + cy * sin;
     const f = cy - cx * sin - cy * cos;
-    const M = new doc.Matrix(a, b, c, d, e, f);
-    doc.setCurrentTransformationMatrix(M);
+    const M = new (doc as any).Matrix(a, b, c, d, e, f);
+    (doc as any).setCurrentTransformationMatrix(M);
   }
 
   // origin (top-left of unrotated barcode box) in mm
