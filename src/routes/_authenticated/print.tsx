@@ -766,6 +766,8 @@ function PrintWorkspace() {
         doc={pdfDoc}
         info={pdfInfo}
         fileName={pdfFileName}
+        error={pdfError}
+        debug={pdfDebug}
       />
     </div>
   );
