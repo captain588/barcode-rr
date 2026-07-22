@@ -383,8 +383,14 @@ function PrintWorkspace() {
       th > Number(activeSheet.label_height_mm) + TOL
     )
       return { ok: false, message: "Template does not fit the label sheet." };
+    if (!activePrinter) return { ok: false, message: "No printer selected. Open Printer Manager." };
+    if (activePrinter.status !== "online")
+      return { ok: false, message: `Printer "${activePrinter.name}" is offline.` };
+    if (!activePrinter.calibrated)
+      return { ok: false, message: `Printer "${activePrinter.name}" is not calibrated. Run the Calibration Wizard.` };
     return { ok: true as const, message: "Ready to print." };
-  }, [selected, profileQ.data, activeTemplate, activeSheet, totalLabels]);
+  }, [selected, profileQ.data, activeTemplate, activeSheet, totalLabels, activePrinter]);
+
 
   async function handlePrint() {
     if (!validation.ok || !selected || !activeTemplate || !activeSheet) {
