@@ -850,6 +850,7 @@ function ProfileDialog({
   onOpenChange,
   product,
   templates,
+  sheets,
   profile,
   onSaved,
 }: {
@@ -857,6 +858,7 @@ function ProfileDialog({
   onOpenChange: (o: boolean) => void;
   product: ProductRow;
   templates: TemplateRow[];
+  sheets: SheetRow[];
   profile: PrintProfile | null;
   onSaved: () => void;
 }) {
