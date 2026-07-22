@@ -40,6 +40,9 @@ import {
 import { cn } from "@/lib/utils";
 
 import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
+import { PdfPreviewDialog, type PdfPreviewInfo } from "@/components/print/PdfPreviewDialog";
+import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
+import type { jsPDF } from "jspdf";
 import type { DesignObject } from "@/components/designer/types";
 import { useProductBinding, type BoundProduct } from "@/components/designer/productBinding";
 
