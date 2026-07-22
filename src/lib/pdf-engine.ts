@@ -134,6 +134,12 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     }
   }
 
+  if (drawn !== total) {
+    throw new Error(
+      `Grid engine mismatch: expected ${total} labels, rendered ${drawn}.`,
+    );
+  }
+
   return doc;
 }
 
