@@ -165,7 +165,16 @@ export function Ribbon({
   saving,
   dirty,
   menu,
+  selectionCount = 0,
+  hasStyleClipboard = false,
+  alignToCanvas = false,
+  onToggleAlignToCanvas,
 }: Props) {
+  const hasSel = selectionCount > 0;
+  const hasMulti = selectionCount > 1;
+  const canDistribute = selectionCount >= 3;
+  const canAlign = alignToCanvas ? hasSel : hasMulti || hasSel; // single obj aligns to canvas
+  const canPasteStyle = hasSel && hasStyleClipboard;
   return (
     <TooltipProvider delayDuration={150}>
       <div className="border-b border-slate-200 bg-gradient-to-b from-white to-slate-50">
