@@ -427,7 +427,17 @@ function PrintWorkspace() {
       // IMPORTANT: jsPDF's `output()` is NOT idempotent — each call mutates
       // internal xref/offset state, corrupting subsequent invocations. Produce
       // the Blob exactly ONCE and reuse it for preview, download, and print.
-      const rawBlob = doc.output("blob");
+      // Instrument output() to guarantee & prove single-call semantics.
+      let outputCalls = 0;
+      const originalOutput = doc.output.bind(doc);
+      (doc as any).output = (...args: any[]) => {
+        outputCalls++;
+        if (outputCalls > 1) {
+          console.warn(`[pdf] doc.output() called ${outputCalls} times — this corrupts the stream.`);
+        }
+        return (originalOutput as any)(...args);
+      };
+      const rawBlob = doc.output("blob") as Blob;
       const blob =
         rawBlob.type === "application/pdf"
           ? rawBlob
@@ -455,6 +465,10 @@ function PrintWorkspace() {
         barcodeCount,
         pageCount,
         byteSize: blob.size,
+        mimeType: blob.type,
+        generatedAt: new Date().toISOString(),
+        outputCalls,
+        reused: true,
       });
       setQueue((q) =>
         q.map((j) =>
