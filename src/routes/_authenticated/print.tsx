@@ -388,8 +388,23 @@ function PrintWorkspace() {
     <div className="h-full flex flex-col">
       {/* Top Toolbar */}
       <div className="h-12 shrink-0 border-b bg-white flex items-center px-3 gap-2">
-        <Button size="sm" onClick={handlePrint} disabled={!validation.ok} className="gap-1.5">
-          <Printer className="h-4 w-4" /> Print
+        <Button size="sm" onClick={handlePrint} disabled={!validation.ok || printing} className="gap-1.5">
+          <Printer className="h-4 w-4" /> {printing ? "Printing…" : "Print"}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            if (!validation.ok) {
+              toast.info(validation.message);
+              return;
+            }
+            setSheetPreviewOpen(true);
+          }}
+          disabled={!validation.ok}
+          className="gap-1.5"
+        >
+          <Eye className="h-4 w-4" /> Preview Full Sheet
         </Button>
         <Button size="sm" variant="ghost" onClick={refreshAll} className="gap-1.5">
           <RefreshCw className="h-4 w-4" /> Refresh
@@ -407,10 +422,6 @@ function PrintWorkspace() {
           className="gap-1.5"
         >
           <Settings2 className="h-4 w-4" /> Settings
-        </Button>
-        <Button size="sm" variant="ghost" disabled className="gap-1.5">
-          <Eye className="h-4 w-4" /> Preview
-          <span className="text-[9px] text-muted-foreground ml-1">Build 05B</span>
         </Button>
 
         <div
