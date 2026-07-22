@@ -17,6 +17,13 @@ import type { DesignObject } from "@/components/designer/types";
 import type { ObjectType } from "@/components/designer/types";
 import { DYNAMIC_FIELDS } from "@/components/designer/sampleData";
 import { TemplateFormDialog, type TemplateRow } from "@/components/templates/template-form-dialog";
+import { ProductSelectDialog } from "@/components/designer/ProductSelectDialog";
+import {
+  loadBoundProduct,
+  saveBoundProduct,
+  useProductBinding,
+  type BoundProduct,
+} from "@/components/designer/productBinding";
 
 export const Route = createFileRoute("/_authenticated/designer/$templateId")({
   component: DesignerPage,
