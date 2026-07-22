@@ -34,6 +34,10 @@ export type PdfDebugInfo = {
   barcodeCount: number;
   pageCount: number;
   byteSize: number;
+  mimeType: string;
+  generatedAt: string;
+  outputCalls: number;
+  reused: boolean;
 };
 
 export function PdfPreviewDialog({
@@ -177,11 +181,19 @@ export function PdfPreviewDialog({
           )}
 
           {import.meta.env.DEV && debug && !error && (
-            <div className="absolute bottom-2 right-2 rounded border bg-white/95 shadow-sm px-2.5 py-1.5 text-[10px] font-mono text-slate-700 leading-tight">
+            <div className="absolute bottom-2 right-2 rounded border bg-white/95 shadow-sm px-2.5 py-1.5 text-[10px] font-mono text-slate-700 leading-tight max-w-xs">
               <div className="font-semibold text-slate-900 mb-0.5">DEBUG · Vector PDF</div>
+              <div>mime: {debug.mimeType}</div>
+              <div>size: {(debug.byteSize / 1024).toFixed(1)} KB ({debug.byteSize} B)</div>
+              <div>blob URL: {blobUrl ? "created ✓" : "—"}</div>
+              <div>generated: {debug.generatedAt}</div>
               <div>render: {debug.renderMs.toFixed(1)} ms</div>
               <div>objects: {debug.objectCount} · barcodes: {debug.barcodeCount}</div>
-              <div>pages: {debug.pageCount} · size: {(debug.byteSize / 1024).toFixed(1)} KB</div>
+              <div>pages: {debug.pageCount}</div>
+              <div>
+                output() calls: <span className={debug.outputCalls === 1 ? "text-emerald-700" : "text-red-700"}>{debug.outputCalls}</span> (expected 1)
+              </div>
+              <div>reused: {debug.reused ? "✓ same Blob for preview/download/print" : "✗"}</div>
             </div>
           )}
         </div>
