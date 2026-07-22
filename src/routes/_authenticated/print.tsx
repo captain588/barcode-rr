@@ -941,11 +941,17 @@ function ProfileDialog({
             <Select value={labelSheetId} onValueChange={setLabelSheetId}>
               <SelectTrigger><SelectValue placeholder="Select sheet" /></SelectTrigger>
               <SelectContent>
-                {LABEL_SHEETS.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.label}
-                  </SelectItem>
-                ))}
+                {sheets.length === 0 ? (
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                    No sheets. Create one in Label Sheets.
+                  </div>
+                ) : (
+                  sheets.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.sheet_name} · {s.rows}×{s.columns} · {s.label_width_mm}×{s.label_height_mm} mm
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
           </div>
