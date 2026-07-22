@@ -9,6 +9,8 @@ export type ObjectType =
   | "image"
   | "logo";
 
+export type BarcodeOrientation = 0 | 90 | 180 | 270;
+
 export type BarcodeProps = {
   value: string;
   symbology: string; // CODE128, EAN13, EAN8, UPC, CODE39, ITF, etc.
@@ -16,6 +18,7 @@ export type BarcodeProps = {
   textPosition: "bottom" | "top" | "none";
   quietZone: number; // mm
   barWidth: number; // pixels per bar (used by jsbarcode)
+  orientation: BarcodeOrientation; // 0=horizontal, 90/180/270
 };
 
 export type QrProps = {
