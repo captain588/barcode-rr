@@ -100,7 +100,24 @@ export function PropertyPanel() {
 
               {obj.type === "barcode" && <BarcodeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
               {obj.type === "qr" && <QrSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
-              {(obj.type === "text" || obj.type === "dynamic") && <TextSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
+              {(obj.type === "text" || obj.type === "dynamic") && (
+                <TextSection
+                  obj={obj}
+                  onChange={(p) => { commit(); updateProps(obj.id, p); }}
+                  onSwitchToStatic={() => {
+                    commit();
+                    updateObject(obj.id, { type: "text" });
+                    updateProps(obj.id, { text: "", field: undefined });
+                  }}
+                  onSwitchToField={(fieldKey) => {
+                    const f = DYNAMIC_FIELDS.find((x) => x.key === fieldKey);
+                    const token = f?.token ?? `#${fieldKey.toUpperCase()}#`;
+                    commit();
+                    updateObject(obj.id, { type: "dynamic" });
+                    updateProps(obj.id, { text: token, field: fieldKey });
+                  }}
+                />
+              )}
               {(obj.type === "rect" || obj.type === "circle" || obj.type === "line") && <ShapeSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
               {(obj.type === "image" || obj.type === "logo") && <ImageSection obj={obj} onChange={(p) => { commit(); updateProps(obj.id, p); }} />}
             </div>
