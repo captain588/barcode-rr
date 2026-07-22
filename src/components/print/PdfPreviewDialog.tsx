@@ -34,6 +34,10 @@ export type PdfDebugInfo = {
   barcodeCount: number;
   pageCount: number;
   byteSize: number;
+  mimeType: string;
+  generatedAt: string;
+  outputCalls: number;
+  reused: boolean;
 };
 
 export function PdfPreviewDialog({
