@@ -12,8 +12,10 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { BarcodeProps, DesignObject, TextProps } from "./types";
+import type { BarcodeProps, DesignObject, DynamicProps, TextProps } from "./types";
 import { LayersPanel } from "./LayersPanel";
+import { DYNAMIC_FIELDS } from "./sampleData";
+import { useProductBinding } from "./productBinding";
 
 
 export function PropertyPanel() {
