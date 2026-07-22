@@ -60,6 +60,7 @@ const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, enabled: true },
   { to: "/products", label: "Products", icon: Package, enabled: true },
   { to: "/templates", label: "Label Designer", icon: PenTool, enabled: true },
+  { to: "/label-sheets", label: "Label Sheets", icon: LayoutGrid, enabled: true },
   { to: "/print", label: "Print", icon: Printer, enabled: true },
   { to: "/settings", label: "Settings", icon: SettingsIcon, enabled: false, build: "Later" },
 ];
