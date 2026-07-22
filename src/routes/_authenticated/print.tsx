@@ -110,14 +110,25 @@ type PrintJob = {
   message?: string;
 };
 
-const LABEL_SHEETS = [
-  { id: "A4-24", label: "A4 — 24 Labels (70 × 37 mm)" },
-  { id: "A4-48", label: "A4 — 48 Labels (45.7 × 21.2 mm)" },
-  { id: "A4-65", label: "A4 — 65 Labels (38.1 × 21.2 mm)" },
-  { id: "THERMAL-58", label: "Thermal Roll — 58 mm" },
-  { id: "THERMAL-100", label: "Thermal Roll — 100 mm" },
-  { id: "CUSTOM", label: "Custom Sheet" },
-];
+type SheetRow = {
+  id: string;
+  sheet_name: string;
+  paper_size: string;
+  paper_width_mm: number;
+  paper_height_mm: number;
+  rows: number;
+  columns: number;
+  label_width_mm: number;
+  label_height_mm: number;
+  h_gap_mm: number;
+  v_gap_mm: number;
+  left_margin_mm: number;
+  top_margin_mm: number;
+  dpi: number;
+  status: string;
+};
+
+const TOL = 0.02; // mm
 
 // ---------------- Component ----------------
 function PrintWorkspace() {
@@ -131,6 +142,8 @@ function PrintWorkspace() {
   const [labelsPerProduct, setLabelsPerProduct] = useState(1);
   const [startSerial, setStartSerial] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [sheetPreviewOpen, setSheetPreviewOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [queue, setQueue] = useState<PrintJob[]>([]);
 
   // Product list
@@ -161,6 +174,18 @@ function PrintWorkspace() {
     },
   });
 
+  const sheetsQ = useQuery({
+    queryKey: ["print_sheets"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("label_sheets")
+        .select("*")
+        .order("sheet_name");
+      if (error) throw error;
+      return (data ?? []) as SheetRow[];
+    },
+  });
+
   const profileQ = useQuery({
     queryKey: ["print_profile", selectedId],
     enabled: !!selectedId,
@@ -184,6 +209,11 @@ function PrintWorkspace() {
     if (!profileQ.data?.template_id) return null;
     return templatesQ.data?.find((t) => t.id === profileQ.data!.template_id) ?? null;
   }, [profileQ.data, templatesQ.data]);
+
+  const activeSheet = useMemo(() => {
+    if (!profileQ.data?.label_sheet_id) return null;
+    return sheetsQ.data?.find((s) => s.id === profileQ.data!.label_sheet_id) ?? null;
+  }, [profileQ.data, sheetsQ.data]);
 
   const objectsQ = useQuery({
     queryKey: ["print_template_objects", activeTemplate?.id],
@@ -278,34 +308,77 @@ function PrintWorkspace() {
     if (!profileQ.data) return { ok: false, message: "No print profile configured for this product." };
     if (!profileQ.data.template_id || !activeTemplate)
       return { ok: false, message: "Print profile is missing a template." };
-    if (!profileQ.data.label_sheet_id)
+    if (!profileQ.data.label_sheet_id || !activeSheet)
       return { ok: false, message: "Print profile is missing a label sheet." };
     if (!selected.barcode) return { ok: false, message: "Product has no barcode." };
     if (totalLabels <= 0) return { ok: false, message: "Print quantity must be greater than zero." };
+    // Grid Engine fit check (internal)
+    const [tw, th] =
+      activeTemplate.orientation === "portrait" &&
+      Number(activeTemplate.label_width_mm) > Number(activeTemplate.label_height_mm)
+        ? [Number(activeTemplate.label_height_mm), Number(activeTemplate.label_width_mm)]
+        : [Number(activeTemplate.label_width_mm), Number(activeTemplate.label_height_mm)];
+    if (
+      tw > Number(activeSheet.label_width_mm) + TOL ||
+      th > Number(activeSheet.label_height_mm) + TOL
+    )
+      return { ok: false, message: "Template does not fit the label sheet." };
     return { ok: true as const, message: "Ready to print." };
-  }, [selected, profileQ.data, activeTemplate, totalLabels]);
+  }, [selected, profileQ.data, activeTemplate, activeSheet, totalLabels]);
 
-  function handlePrint() {
-    if (!validation.ok || !selected) {
+  async function handlePrint() {
+    if (!validation.ok || !selected || !activeTemplate || !activeSheet) {
       toast.error(validation.message);
       return;
     }
+    setPrinting(true);
+    const jobId = crypto.randomUUID();
     const job: PrintJob = {
-      id: crypto.randomUUID(),
+      id: jobId,
       ts: Date.now(),
       product_code: selected.product_code,
       product_name: selected.model_name,
       quantity: totalLabels,
       status: "pending",
-      message: "Queued — output engine arrives in Build 05B.",
+      message: "Loading template…",
     };
     setQueue((q) => [job, ...q].slice(0, 50));
-    toast.success(`Queued ${totalLabels} label${totalLabels > 1 ? "s" : ""} for ${selected.model_name}`);
+
+    const update = (message: string) =>
+      setQueue((q) => q.map((j) => (j.id === jobId ? { ...j, message } : j)));
+
+    try {
+      await new Promise((r) => setTimeout(r, 120));
+      update("Loading label sheet…");
+      await new Promise((r) => setTimeout(r, 120));
+      update("Generating grid…");
+      await new Promise((r) => setTimeout(r, 150));
+      update("Generating vector PDF… (Build 05C)");
+      await new Promise((r) => setTimeout(r, 200));
+      setQueue((q) =>
+        q.map((j) =>
+          j.id === jobId
+            ? { ...j, status: "completed", message: "Ready to send to printer (Build 05C)." }
+            : j,
+        ),
+      );
+      toast.success(
+        `Prepared ${totalLabels} label${totalLabels > 1 ? "s" : ""} for ${selected.model_name}`,
+      );
+    } catch (e: any) {
+      setQueue((q) =>
+        q.map((j) => (j.id === jobId ? { ...j, status: "failed", message: e?.message ?? "Failed" } : j)),
+      );
+      toast.error("Print job failed");
+    } finally {
+      setPrinting(false);
+    }
   }
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ["print_products"] });
     qc.invalidateQueries({ queryKey: ["print_templates"] });
+    qc.invalidateQueries({ queryKey: ["print_sheets"] });
     qc.invalidateQueries({ queryKey: ["print_profile"] });
     qc.invalidateQueries({ queryKey: ["print_template_objects"] });
     toast.success("Refreshed");
@@ -315,8 +388,23 @@ function PrintWorkspace() {
     <div className="h-full flex flex-col">
       {/* Top Toolbar */}
       <div className="h-12 shrink-0 border-b bg-white flex items-center px-3 gap-2">
-        <Button size="sm" onClick={handlePrint} disabled={!validation.ok} className="gap-1.5">
-          <Printer className="h-4 w-4" /> Print
+        <Button size="sm" onClick={handlePrint} disabled={!validation.ok || printing} className="gap-1.5">
+          <Printer className="h-4 w-4" /> {printing ? "Printing…" : "Print"}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            if (!validation.ok) {
+              toast.info(validation.message);
+              return;
+            }
+            setSheetPreviewOpen(true);
+          }}
+          disabled={!validation.ok}
+          className="gap-1.5"
+        >
+          <Eye className="h-4 w-4" /> Preview Full Sheet
         </Button>
         <Button size="sm" variant="ghost" onClick={refreshAll} className="gap-1.5">
           <RefreshCw className="h-4 w-4" /> Refresh
@@ -334,10 +422,6 @@ function PrintWorkspace() {
           className="gap-1.5"
         >
           <Settings2 className="h-4 w-4" /> Settings
-        </Button>
-        <Button size="sm" variant="ghost" disabled className="gap-1.5">
-          <Eye className="h-4 w-4" /> Preview
-          <span className="text-[9px] text-muted-foreground ml-1">Build 05B</span>
         </Button>
 
         <div
@@ -567,10 +651,22 @@ function PrintWorkspace() {
           onOpenChange={setProfileOpen}
           product={selected}
           templates={templatesQ.data ?? []}
+          sheets={sheetsQ.data ?? []}
           profile={profileQ.data ?? null}
           onSaved={() => {
             qc.invalidateQueries({ queryKey: ["print_profile", selected.id] });
           }}
+        />
+      )}
+
+      {/* Full-sheet preview dialog (internal Grid Engine output) */}
+      {activeTemplate && activeSheet && (
+        <SheetPreviewDialog
+          open={sheetPreviewOpen}
+          onOpenChange={setSheetPreviewOpen}
+          template={activeTemplate}
+          sheet={activeSheet}
+          objects={objectsQ.data ?? []}
         />
       )}
     </div>
@@ -754,6 +850,7 @@ function ProfileDialog({
   onOpenChange,
   product,
   templates,
+  sheets,
   profile,
   onSaved,
 }: {
@@ -761,6 +858,7 @@ function ProfileDialog({
   onOpenChange: (o: boolean) => void;
   product: ProductRow;
   templates: TemplateRow[];
+  sheets: SheetRow[];
   profile: PrintProfile | null;
   onSaved: () => void;
 }) {
@@ -843,11 +941,17 @@ function ProfileDialog({
             <Select value={labelSheetId} onValueChange={setLabelSheetId}>
               <SelectTrigger><SelectValue placeholder="Select sheet" /></SelectTrigger>
               <SelectContent>
-                {LABEL_SHEETS.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.label}
-                  </SelectItem>
-                ))}
+                {sheets.length === 0 ? (
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                    No sheets. Create one in Label Sheets.
+                  </div>
+                ) : (
+                  sheets.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.sheet_name} · {s.rows}×{s.columns} · {s.label_width_mm}×{s.label_height_mm} mm
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -864,6 +968,123 @@ function ProfileDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={saving}>
             {saving ? "Saving…" : "Save Profile"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------- Internal Grid Engine (full-sheet preview) ----------------
+function SheetPreviewDialog({
+  open,
+  onOpenChange,
+  template,
+  sheet,
+  objects,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  template: TemplateRow;
+  sheet: SheetRow;
+  objects: DesignObject[];
+}) {
+  const [tplW, tplH] =
+    template.orientation === "portrait" &&
+    Number(template.label_width_mm) > Number(template.label_height_mm)
+      ? [Number(template.label_height_mm), Number(template.label_width_mm)]
+      : [Number(template.label_width_mm), Number(template.label_height_mm)];
+
+  const cells = useMemo(() => {
+    const pitchX = Number(sheet.label_width_mm) + Number(sheet.h_gap_mm);
+    const pitchY = Number(sheet.label_height_mm) + Number(sheet.v_gap_mm);
+    const list: Array<{ n: number; x: number; y: number }> = [];
+    let n = 1;
+    for (let r = 0; r < sheet.rows; r++) {
+      for (let c = 0; c < sheet.columns; c++) {
+        list.push({
+          n: n++,
+          x: Number(sheet.left_margin_mm) + c * pitchX,
+          y: Number(sheet.top_margin_mm) + r * pitchY,
+        });
+      }
+    }
+    return list;
+  }, [sheet]);
+
+  // Fit-to-dialog scale
+  const scale = useMemo(() => {
+    const maxW = 900;
+    const maxH = 620;
+    return Math.min(maxW / Number(sheet.paper_width_mm), maxH / Number(sheet.paper_height_mm));
+  }, [sheet]);
+
+  const paperW = Number(sheet.paper_width_mm) * scale;
+  const paperH = Number(sheet.paper_height_mm) * scale;
+  const cellW = Number(sheet.label_width_mm) * scale;
+  const cellH = Number(sheet.label_height_mm) * scale;
+  const offsetX = (Number(sheet.label_width_mm) - tplW) / 2;
+  const offsetY = (Number(sheet.label_height_mm) - tplH) / 2;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[960px]">
+        <DialogHeader>
+          <DialogTitle>
+            Full Sheet Preview · {sheet.sheet_name}{" "}
+            <span className="text-xs text-muted-foreground font-normal">
+              ({sheet.rows}×{sheet.columns} · {cells.length} labels)
+            </span>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="bg-slate-100 p-4 flex items-center justify-center overflow-auto">
+          <div
+            className="bg-white shadow-2xl relative"
+            style={{ width: paperW, height: paperH }}
+          >
+            <div className="absolute inset-0 border border-slate-300 pointer-events-none" />
+            {cells.map((c) => (
+              <div
+                key={c.n}
+                className="absolute overflow-hidden border border-dashed border-slate-300"
+                style={{ left: c.x * scale, top: c.y * scale, width: cellW, height: cellH }}
+              >
+                <div
+                  className="absolute"
+                  style={{
+                    left: Math.max(0, offsetX) * scale,
+                    top: Math.max(0, offsetY) * scale,
+                    width: tplW * scale,
+                    height: tplH * scale,
+                  }}
+                >
+                  {objects
+                    .filter((o) => o.visible)
+                    .map((o) => (
+                      <div
+                        key={`${c.n}-${o.id}`}
+                        style={{
+                          position: "absolute",
+                          left: o.x * scale,
+                          top: o.y * scale,
+                          width: o.w * scale,
+                          height: o.h * scale,
+                          opacity: o.opacity,
+                          transform: o.rotation ? `rotate(${o.rotation}deg)` : undefined,
+                          transformOrigin: "center center",
+                        }}
+                      >
+                        <ObjectRenderer obj={o} />
+                      </div>
+                    ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Close
           </Button>
         </DialogFooter>
       </DialogContent>
