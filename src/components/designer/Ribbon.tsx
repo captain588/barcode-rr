@@ -21,7 +21,20 @@ import {
   Percent,
   Grid3x3,
   Magnet,
-  Eye,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignStartVertical,
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignHorizontalDistributeCenter,
+  AlignVerticalDistributeCenter,
+  Group as GroupIcon,
+  Ungroup,
+  Paintbrush,
+  Droplet,
+  Maximize2,
+  Scan,
   type LucideIcon,
 } from "lucide-react";
 
@@ -30,6 +43,8 @@ type Props = {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onZoomReset: () => void;
+  onZoomFit?: () => void;
+  onZoomSelection?: () => void;
   grid: boolean;
   snap: boolean;
   onToggleGrid: (v: boolean) => void;
@@ -41,6 +56,12 @@ type Props = {
   onCopy?: () => void;
   onPaste?: () => void;
   onDelete?: () => void;
+  onAlign?: (edge: "left" | "right" | "hcenter" | "top" | "bottom" | "vcenter") => void;
+  onDistribute?: (axis: "h" | "v") => void;
+  onGroup?: () => void;
+  onUngroup?: () => void;
+  onCopyStyle?: () => void;
+  onPasteStyle?: () => void;
   saving?: boolean;
   dirty?: boolean;
 };
@@ -52,6 +73,8 @@ export function Ribbon({
   onZoomIn,
   onZoomOut,
   onZoomReset,
+  onZoomFit,
+  onZoomSelection,
   grid,
   snap,
   onToggleGrid,
@@ -63,6 +86,12 @@ export function Ribbon({
   onCopy,
   onPaste,
   onDelete,
+  onAlign,
+  onDistribute,
+  onGroup,
+  onUngroup,
+  onCopyStyle,
+  onPasteStyle,
   saving,
   dirty,
 }: Props) {
@@ -87,7 +116,7 @@ export function Ribbon({
         </div>
 
         {/* Toolbar */}
-        <div className="flex items-center gap-1 px-2 py-1.5 border-t border-slate-200">
+        <div className="flex items-center gap-1 px-2 py-1.5 border-t border-slate-200 overflow-x-auto">
           <Group>
             <RibBtn icon={FilePlus2} label="New" onClick={onBack} />
             <RibBtn icon={FolderOpen} label="Open" onClick={onBack} />
@@ -106,6 +135,30 @@ export function Ribbon({
           </Group>
           <Sep />
           <Group>
+            <RibBtn icon={AlignLeft} label="Left" hint="Align Left" onClick={() => onAlign?.("left")} />
+            <RibBtn icon={AlignCenter} label="H Center" hint="Align Horizontal Center" onClick={() => onAlign?.("hcenter")} />
+            <RibBtn icon={AlignRight} label="Right" hint="Align Right" onClick={() => onAlign?.("right")} />
+            <RibBtn icon={AlignStartVertical} label="Top" hint="Align Top" onClick={() => onAlign?.("top")} />
+            <RibBtn icon={AlignCenterVertical} label="V Center" hint="Align Vertical Center" onClick={() => onAlign?.("vcenter")} />
+            <RibBtn icon={AlignEndVertical} label="Bottom" hint="Align Bottom" onClick={() => onAlign?.("bottom")} />
+          </Group>
+          <Sep />
+          <Group>
+            <RibBtn icon={AlignHorizontalDistributeCenter} label="Dist H" hint="Distribute Horizontally" onClick={() => onDistribute?.("h")} />
+            <RibBtn icon={AlignVerticalDistributeCenter} label="Dist V" hint="Distribute Vertically" onClick={() => onDistribute?.("v")} />
+          </Group>
+          <Sep />
+          <Group>
+            <RibBtn icon={GroupIcon} label="Group" hint="Group (Ctrl+G)" onClick={onGroup} />
+            <RibBtn icon={Ungroup} label="Ungroup" hint="Ungroup (Ctrl+Shift+G)" onClick={onUngroup} />
+          </Group>
+          <Sep />
+          <Group>
+            <RibBtn icon={Paintbrush} label="Copy Style" onClick={onCopyStyle} />
+            <RibBtn icon={Droplet} label="Paste Style" onClick={onPasteStyle} />
+          </Group>
+          <Sep />
+          <Group>
             <RibBtn icon={ZoomOut} label="Zoom Out" onClick={onZoomOut} />
             <button
               onClick={onZoomReset}
@@ -116,25 +169,13 @@ export function Ribbon({
               {Math.round(zoom * 100)}
             </button>
             <RibBtn icon={ZoomIn} label="Zoom In" onClick={onZoomIn} />
+            <RibBtn icon={Maximize2} label="Fit" hint="Zoom to Fit" onClick={onZoomFit} />
+            <RibBtn icon={Scan} label="Selection" hint="Zoom to Selection" onClick={onZoomSelection} />
           </Group>
           <Sep />
           <Group>
-            <RibToggle
-              icon={Grid3x3}
-              label="Grid"
-              pressed={grid}
-              onPressedChange={onToggleGrid}
-            />
-            <RibToggle
-              icon={Magnet}
-              label="Snap"
-              pressed={snap}
-              onPressedChange={onToggleSnap}
-            />
-          </Group>
-          <Sep />
-          <Group>
-            <RibBtn icon={Eye} label="Preview" disabled hint="Available in Print build" />
+            <RibToggle icon={Grid3x3} label="Grid" pressed={grid} onPressedChange={onToggleGrid} />
+            <RibToggle icon={Magnet} label="Snap" pressed={snap} onPressedChange={onToggleSnap} />
           </Group>
         </div>
       </div>
@@ -174,7 +215,7 @@ function RibBtn({
             disabled={disabled}
           >
             <Icon className="h-4 w-4" />
-            <span className="mt-0.5">{label}</span>
+            <span className="mt-0.5 whitespace-nowrap">{label}</span>
           </Button>
         </span>
       </TooltipTrigger>

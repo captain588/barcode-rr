@@ -5,6 +5,13 @@ import { useDesigner } from "./store";
 import type { ToolId } from "./Toolbox";
 import type { DesignObject } from "./types";
 import { ObjectRenderer } from "./ObjectRenderer";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 
 type Props = {
   widthMm: number;
@@ -17,6 +24,8 @@ type Props = {
   tool: ToolId;
   onToolReset: () => void;
   onMouseMoveMm?: (pos: { x: number; y: number } | null) => void;
+  onZoomStep?: (dir: 1 | -1) => void;
+  onViewportChange?: (v: { w: number; h: number }) => void;
 };
 
 const BASE_PX_PER_MM = 3.7795;
@@ -37,6 +46,8 @@ export function DesignerCanvas({
   tool,
   onToolReset,
   onMouseMoveMm,
+  onZoomStep,
+  onViewportChange,
 }: Props) {
   const [w, h] =
     orientation === "portrait" && widthMm > heightMm
@@ -51,6 +62,8 @@ export function DesignerCanvas({
   const labelRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [panning, setPanning] = useState(false);
 
   const objects = useDesigner((s) => s.objects);
   const selectedIds = useDesigner((s) => s.selectedIds);
@@ -59,11 +72,16 @@ export function DesignerCanvas({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      const dims = { w: el.clientWidth, h: el.clientHeight };
+      setSize(dims);
+      onViewportChange?.(dims);
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -105,19 +123,85 @@ export function DesignerCanvas({
     else onMouseMoveMm(p);
   }
 
+  // Space key -> hand cursor / pan mode
+  useEffect(() => {
+    function down(e: KeyboardEvent) {
+      const t = e.target as HTMLElement;
+      const inField = t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.isContentEditable;
+      if (e.code === "Space" && !inField) {
+        e.preventDefault();
+        setSpaceDown(true);
+      }
+    }
+    function up(e: KeyboardEvent) {
+      if (e.code === "Space") setSpaceDown(false);
+    }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  // Pan (middle-mouse OR space+left) & Ctrl+wheel zoom
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let panStart: { x: number; y: number; sx: number; sy: number } | null = null;
+
+    function onWheel(e: WheelEvent) {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        onZoomStep?.(e.deltaY < 0 ? 1 : -1);
+      }
+    }
+    function onDown(e: MouseEvent) {
+      const isMiddle = e.button === 1;
+      const isSpacePan = e.button === 0 && spaceDown;
+      if (!isMiddle && !isSpacePan) return;
+      e.preventDefault();
+      panStart = {
+        x: e.clientX,
+        y: e.clientY,
+        sx: el!.scrollLeft,
+        sy: el!.scrollTop,
+      };
+      setPanning(true);
+    }
+    function onMove(e: MouseEvent) {
+      if (!panStart || !el) return;
+      el.scrollLeft = panStart.sx - (e.clientX - panStart.x);
+      el.scrollTop = panStart.sy - (e.clientY - panStart.y);
+    }
+    function onUp() {
+      panStart = null;
+      setPanning(false);
+    }
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("mousedown", onDown);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [spaceDown, onZoomStep]);
+
   function onLabelMouseDown(e: React.MouseEvent) {
     if (e.button !== 0) return;
+    if (spaceDown) return;
     const target = e.target as HTMLElement;
     if (target.closest("[data-object]") || target.closest("[data-handle]")) return;
     const p = labelPointFromEvent(e);
     if (tool !== "pointer") {
       const id = store.getState().addObjectAt(tool, p.x, p.y);
       onToolReset();
-      // keep new obj selected
       store.getState().select([id]);
       return;
     }
-    // Marquee
     if (!e.ctrlKey && !e.metaKey) store.getState().clearSelection();
     marqueeStart.current = p;
     setMarquee({ x: p.x, y: p.y, w: 0, h: 0 });
@@ -140,13 +224,20 @@ export function DesignerCanvas({
         return;
       }
       const m = marquee;
-      const hit = store.getState().objects.filter((o) =>
-        o.x < m.x + m.w && o.x + o.w > m.x && o.y < m.y + m.h && o.y + o.h > m.y,
+      const hit = store.getState().objects.filter(
+        (o) =>
+          o.visible &&
+          !o.locked &&
+          o.x < m.x + m.w &&
+          o.x + o.w > m.x &&
+          o.y < m.y + m.h &&
+          o.y + o.h > m.y,
       );
       if (hit.length) {
         const existing = store.getState().selectedIds;
         const ids = Array.from(new Set([...existing, ...hit.map((o) => o.id)]));
         store.getState().select(ids);
+        store.getState().expandSelectionToGroups();
       }
       marqueeStart.current = null;
       setMarquee(null);
@@ -161,7 +252,6 @@ export function DesignerCanvas({
     }
   }, [marquee, pxPerMm]);
 
-  // Drag / resize / rotate state
   const drag = useRef<null | {
     mode: "move" | "resize" | "rotate";
     handle?: string;
@@ -213,13 +303,11 @@ export function DesignerCanvas({
           let nx = snapVal(so.x + dx, snap);
           let ny = snapVal(so.y + dy, snap);
 
-          // Snap to canvas edges + center
           const edges = [0, st.canvasW / 2 - so.w / 2, st.canvasW - so.w];
           const edgesY = [0, st.canvasH / 2 - so.h / 2, st.canvasH - so.h];
           for (const e0 of edges) if (Math.abs(nx - e0) < 1) { nx = e0; vGuides.push(e0 + so.w / 2); }
           for (const e0 of edgesY) if (Math.abs(ny - e0) < 1) { ny = e0; hGuides.push(e0 + so.h / 2); }
 
-          // Snap to other objects
           for (const other of st.objects) {
             if (drag.current!.startObjs.some((o) => o.id === other.id)) continue;
             const ax = [other.x, other.x + other.w / 2 - so.w / 2, other.x + other.w - so.w];
@@ -275,9 +363,11 @@ export function DesignerCanvas({
   }, [snap, pxPerMm]);
 
   const cursor = useMemo(() => {
+    if (panning) return "grabbing";
+    if (spaceDown) return "grab";
     if (tool === "pointer") return "default";
     return "crosshair";
-  }, [tool]);
+  }, [tool, spaceDown, panning]);
 
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-slate-200">
@@ -294,75 +384,161 @@ export function DesignerCanvas({
         <div style={{ height: size.h, overflow: "hidden" }}>
           <Ruler orientation="vertical" length={size.h} pxPerMm={pxPerMm} originPx={origin.y} />
         </div>
-        <div
-          ref={scrollRef}
-          onMouseMove={handleMove}
-          onMouseLeave={() => onMouseMoveMm?.(null)}
-          className="flex-1 overflow-auto"
-          style={{
-            backgroundImage:
-              "radial-gradient(rgb(148 163 184 / 0.35) 1px, transparent 1px)",
-            backgroundSize: "16px 16px",
-            cursor,
-          }}
-        >
-          <div style={{ padding: `${padY}px ${padX}px`, width: labelW + padX * 2, height: labelH + padY * 2 }}>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
             <div
-              ref={labelRef}
-              onMouseDown={onLabelMouseDown}
-              className="relative bg-white shadow-[0_10px_40px_-10px_rgba(15,23,42,0.35)] ring-1 ring-slate-300"
-              style={{ width: labelW, height: labelH }}
+              ref={scrollRef}
+              onMouseMove={handleMove}
+              onMouseLeave={() => onMouseMoveMm?.(null)}
+              className="flex-1 overflow-auto"
+              style={{
+                backgroundImage:
+                  "radial-gradient(rgb(148 163 184 / 0.35) 1px, transparent 1px)",
+                backgroundSize: "16px 16px",
+                cursor,
+              }}
             >
-              {grid && <GridOverlay widthPx={labelW} heightPx={labelH} pxPerMm={pxPerMm} />}
-              <div className="absolute -top-6 left-0 text-[10px] font-mono text-slate-500 whitespace-nowrap">
-                {templateName} · {w} × {h} mm
-              </div>
-
-              {objects.filter((o) => o.visible).map((o) => (
-                <ObjectView
-                  key={o.id}
-                  obj={o}
-                  pxPerMm={pxPerMm}
-                  selected={selectedIds.includes(o.id)}
-                  onMouseDown={(e) => {
-                    e.stopPropagation();
-                    if (o.locked) return;
-                    const st = store.getState();
-                    if (e.ctrlKey || e.metaKey) {
-                      st.toggleSelect(o.id);
-                    } else if (!st.selectedIds.includes(o.id)) {
-                      st.select([o.id]);
-                    }
-                    if (tool === "pointer") startInteraction(e, "move");
-                  }}
-                  onHandleDown={(e, handle) => startInteraction(e, "resize", handle)}
-                  onRotateDown={(e) => startInteraction(e, "rotate")}
-                />
-              ))}
-
-              {marquee && (
+              <div
+                style={{
+                  padding: `${padY}px ${padX}px`,
+                  width: labelW + padX * 2,
+                  height: labelH + padY * 2,
+                }}
+              >
                 <div
-                  className="absolute border border-primary bg-primary/10 pointer-events-none"
-                  style={{
-                    left: marquee.x * pxPerMm,
-                    top: marquee.y * pxPerMm,
-                    width: marquee.w * pxPerMm,
-                    height: marquee.h * pxPerMm,
-                  }}
-                />
-              )}
+                  ref={labelRef}
+                  onMouseDown={onLabelMouseDown}
+                  className="relative bg-white shadow-[0_10px_40px_-10px_rgba(15,23,42,0.35)] ring-1 ring-slate-300"
+                  style={{ width: labelW, height: labelH }}
+                >
+                  {grid && <GridOverlay widthPx={labelW} heightPx={labelH} pxPerMm={pxPerMm} />}
+                  <div className="absolute -top-6 left-0 text-[10px] font-mono text-slate-500 whitespace-nowrap">
+                    {templateName} · {w} × {h} mm
+                  </div>
 
-              {guides.v.map((g, i) => (
-                <div key={`v${i}`} className="absolute top-0 bottom-0 w-px bg-fuchsia-500 pointer-events-none" style={{ left: g * pxPerMm }} />
-              ))}
-              {guides.h.map((g, i) => (
-                <div key={`h${i}`} className="absolute left-0 right-0 h-px bg-fuchsia-500 pointer-events-none" style={{ top: g * pxPerMm }} />
-              ))}
+                  {objects
+                    .filter((o) => o.visible)
+                    .map((o) => (
+                      <ObjectView
+                        key={o.id}
+                        obj={o}
+                        pxPerMm={pxPerMm}
+                        selected={selectedIds.includes(o.id)}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          if (spaceDown) return;
+                          if (o.locked) return;
+                          const st = store.getState();
+                          const additive = e.ctrlKey || e.metaKey;
+                          if (additive) {
+                            st.selectWithGroup(o.id, true);
+                          } else if (!st.selectedIds.includes(o.id)) {
+                            st.selectWithGroup(o.id, false);
+                          } else {
+                            st.expandSelectionToGroups();
+                          }
+                          if (tool === "pointer") startInteraction(e, "move");
+                        }}
+                        onHandleDown={(e, handle) => startInteraction(e, "resize", handle)}
+                        onRotateDown={(e) => startInteraction(e, "rotate")}
+                      />
+                    ))}
+
+                  {marquee && (
+                    <div
+                      className="absolute border border-primary bg-primary/10 pointer-events-none"
+                      style={{
+                        left: marquee.x * pxPerMm,
+                        top: marquee.y * pxPerMm,
+                        width: marquee.w * pxPerMm,
+                        height: marquee.h * pxPerMm,
+                      }}
+                    />
+                  )}
+
+                  {guides.v.map((g, i) => (
+                    <div key={`v${i}`} className="absolute top-0 bottom-0 w-px bg-fuchsia-500 pointer-events-none" style={{ left: g * pxPerMm }} />
+                  ))}
+                  {guides.h.map((g, i) => (
+                    <div key={`h${i}`} className="absolute left-0 right-0 h-px bg-fuchsia-500 pointer-events-none" style={{ top: g * pxPerMm }} />
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          </ContextMenuTrigger>
+          <CanvasContextMenu />
+        </ContextMenu>
       </div>
     </div>
+  );
+}
+
+function CanvasContextMenu() {
+  const store = useDesigner;
+  const hasSel = useDesigner((s) => s.selectedIds.length > 0);
+  const canGroup = useDesigner((s) => s.selectedIds.length >= 2);
+  const canPaste = useDesigner((s) => !!s.clipboard?.length);
+  return (
+    <ContextMenuContent className="w-56">
+      <ContextMenuItem onClick={() => store.getState().copy()} disabled={!hasSel}>
+        Copy <span className="ml-auto text-xs text-muted-foreground">Ctrl+C</span>
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().paste()} disabled={!canPaste}>
+        Paste <span className="ml-auto text-xs text-muted-foreground">Ctrl+V</span>
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().duplicateSelected()} disabled={!hasSel}>
+        Duplicate <span className="ml-auto text-xs text-muted-foreground">Ctrl+D</span>
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().deleteSelected()} disabled={!hasSel}>
+        Delete <span className="ml-auto text-xs text-muted-foreground">Del</span>
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onClick={() => store.getState().bringForward()} disabled={!hasSel}>
+        Bring Forward
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().sendBackward()} disabled={!hasSel}>
+        Send Backward
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().bringToFront()} disabled={!hasSel}>
+        Bring to Front
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().sendToBack()} disabled={!hasSel}>
+        Send to Back
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onClick={() => store.getState().group()} disabled={!canGroup}>
+        Group <span className="ml-auto text-xs text-muted-foreground">Ctrl+G</span>
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().ungroup()} disabled={!hasSel}>
+        Ungroup <span className="ml-auto text-xs text-muted-foreground">Ctrl+Shift+G</span>
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onClick={() => store.getState().copyStyle()} disabled={!hasSel}>
+        Copy Style
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => store.getState().pasteStyle()} disabled={!hasSel}>
+        Paste Style
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        onClick={() => {
+          const s = store.getState();
+          s.selectedIds.forEach((id) => s.toggleLock(id));
+        }}
+        disabled={!hasSel}
+      >
+        Lock / Unlock
+      </ContextMenuItem>
+      <ContextMenuItem
+        onClick={() => {
+          const s = store.getState();
+          s.selectedIds.forEach((id) => s.toggleVisible(id));
+        }}
+        disabled={!hasSel}
+      >
+        Hide / Show
+      </ContextMenuItem>
+    </ContextMenuContent>
   );
 }
 
