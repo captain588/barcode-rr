@@ -44,6 +44,75 @@ export type Database = {
         }
         Relationships: []
       }
+      products: {
+        Row: {
+          barcode: string
+          brand: string | null
+          category: string
+          color: string | null
+          cost_price: number | null
+          country_of_origin: string | null
+          created_at: string
+          description: string | null
+          hsn_code: string | null
+          id: string
+          is_active: boolean
+          model_name: string
+          model_number: string | null
+          mrp: number
+          product_code: string
+          selling_price: number | null
+          size: string | null
+          updated_at: string
+          user_id: string
+          weight: number | null
+        }
+        Insert: {
+          barcode: string
+          brand?: string | null
+          category: string
+          color?: string | null
+          cost_price?: number | null
+          country_of_origin?: string | null
+          created_at?: string
+          description?: string | null
+          hsn_code?: string | null
+          id?: string
+          is_active?: boolean
+          model_name: string
+          model_number?: string | null
+          mrp?: number
+          product_code: string
+          selling_price?: number | null
+          size?: string | null
+          updated_at?: string
+          user_id: string
+          weight?: number | null
+        }
+        Update: {
+          barcode?: string
+          brand?: string | null
+          category?: string
+          color?: string | null
+          cost_price?: number | null
+          country_of_origin?: string | null
+          created_at?: string
+          description?: string | null
+          hsn_code?: string | null
+          id?: string
+          is_active?: boolean
+          model_name?: string
+          model_number?: string | null
+          mrp?: number
+          product_code?: string
+          selling_price?: number | null
+          size?: string | null
+          updated_at?: string
+          user_id?: string
+          weight?: number | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -73,7 +142,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      next_product_code: { Args: { _user_id: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
