@@ -1,11 +1,16 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, PenTool, FileStack, AlertTriangle } from "lucide-react";
+import { ArrowLeft, AlertTriangle } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Ribbon } from "@/components/designer/Ribbon";
+import { Toolbox, type ToolId } from "@/components/designer/Toolbox";
+import { DesignerCanvas } from "@/components/designer/DesignerCanvas";
+import { PropertyPanel } from "@/components/designer/PropertyPanel";
+import { StatusBar } from "@/components/designer/StatusBar";
 
 export const Route = createFileRoute("/_authenticated/designer/$templateId")({
   component: DesignerPage,
@@ -20,9 +25,17 @@ export const Route = createFileRoute("/_authenticated/designer/$templateId")({
   }),
 });
 
+const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+
 function DesignerPage() {
   const { templateId } = Route.useParams();
   const navigate = useNavigate();
+
+  const [tool, setTool] = useState<ToolId>("pointer");
+  const [zoom, setZoom] = useState(2);
+  const [grid, setGrid] = useState(true);
+  const [snap, setSnap] = useState(true);
+  const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
 
   const templateQ = useQuery({
     queryKey: ["label_template", templateId],
@@ -63,47 +76,51 @@ function DesignerPage() {
   }
 
   const t = templateQ.data;
+  const widthMm = Number(t.label_width_mm);
+  const heightMm = Number(t.label_height_mm);
+
+  const zoomStep = (dir: 1 | -1) => {
+    const idx = ZOOM_LEVELS.findIndex((z) => Math.abs(z - zoom) < 0.001);
+    const cur = idx === -1 ? ZOOM_LEVELS.findIndex((z) => z >= zoom) : idx;
+    const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, cur + dir));
+    setZoom(ZOOM_LEVELS[next]);
+  };
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="border-b border-slate-200 bg-white px-4 py-2 flex items-center gap-3">
-        <Button asChild size="sm" variant="ghost">
-          <Link to="/templates">
-            <ArrowLeft className="h-4 w-4 mr-1.5" /> Templates
-          </Link>
-        </Button>
-        <div className="h-6 w-px bg-slate-200" />
-        <PenTool className="h-4 w-4 text-primary" />
-        <div className="leading-tight">
-          <div className="text-sm font-semibold">{t.template_name}</div>
-          <div className="text-[10px] font-mono text-muted-foreground">
-            {t.template_code} · {Number(t.label_width_mm)} ×{" "}
-            {Number(t.label_height_mm)} mm · {t.orientation}
-          </div>
-        </div>
-        <Badge variant="outline" className="ml-auto">
-          Designer coming in Build 04
-        </Badge>
+    <div className="h-[calc(100vh-104px)] flex flex-col bg-slate-100">
+      <Ribbon
+        zoom={zoom}
+        onZoomIn={() => zoomStep(1)}
+        onZoomOut={() => zoomStep(-1)}
+        onZoomReset={() => setZoom(1)}
+        grid={grid}
+        snap={snap}
+        onToggleGrid={setGrid}
+        onToggleSnap={setSnap}
+        onBack={() => navigate({ to: "/templates" })}
+      />
+      <div className="flex-1 min-h-0 flex">
+        <Toolbox active={tool} onSelect={setTool} />
+        <DesignerCanvas
+          widthMm={widthMm}
+          heightMm={heightMm}
+          orientation={t.orientation}
+          zoom={zoom}
+          grid={grid}
+          templateName={t.template_name}
+          onMouseMoveMm={setMouse}
+        />
+        <PropertyPanel />
       </div>
-
-      <div className="flex-1 flex items-center justify-center bg-slate-100 p-6">
-        <Card className="max-w-md">
-          <CardContent className="p-6 text-center space-y-3">
-            <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
-              <FileStack className="h-7 w-7 text-primary" />
-            </div>
-            <div className="text-lg font-semibold">Template ready to design</div>
-            <p className="text-sm text-muted-foreground">
-              The visual drag-and-drop workspace (canvas, text, barcodes, QR,
-              images, printing) is the next build. Template metadata and size
-              are already saved and will be loaded here.
-            </p>
-            <div className="text-xs text-muted-foreground pt-2">
-              Template ID: <span className="font-mono">{t.id}</span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <StatusBar
+        templateName={t.template_name}
+        widthMm={widthMm}
+        heightMm={heightMm}
+        zoom={zoom}
+        mouse={mouse}
+        snap={snap}
+        grid={grid}
+      />
     </div>
   );
 }
