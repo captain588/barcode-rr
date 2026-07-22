@@ -673,6 +673,11 @@ function DesignerPage() {
         dirty={dirty}
         menu={menu}
       />
+      <ProductHeaderBar
+        product={activeProduct}
+        onSelect={() => setProductDialogOpen(true)}
+        onClear={() => { applyProduct(null); }}
+      />
       <div className="flex-1 min-h-0 flex">
         <Toolbox active={tool} onSelect={setTool} />
         <DesignerCanvas
