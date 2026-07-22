@@ -40,6 +40,9 @@ import {
 import { cn } from "@/lib/utils";
 
 import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
+import { PdfPreviewDialog, type PdfPreviewInfo } from "@/components/print/PdfPreviewDialog";
+import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
+import type { jsPDF } from "jspdf";
 import type { DesignObject } from "@/components/designer/types";
 import { useProductBinding, type BoundProduct } from "@/components/designer/productBinding";
 
@@ -145,6 +148,10 @@ function PrintWorkspace() {
   const [sheetPreviewOpen, setSheetPreviewOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [queue, setQueue] = useState<PrintJob[]>([]);
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [pdfDoc, setPdfDoc] = useState<jsPDF | null>(null);
+  const [pdfInfo, setPdfInfo] = useState<PdfPreviewInfo | null>(null);
+  const [pdfFileName, setPdfFileName] = useState("label.pdf");
 
   // Product list
   const productsQ = useQuery({
@@ -331,6 +338,40 @@ function PrintWorkspace() {
       toast.error(validation.message);
       return;
     }
+    const objects = objectsQ.data ?? [];
+    const bound: BoundProduct = {
+      id: selected.id,
+      product_code: selected.product_code,
+      model_number: selected.model_number,
+      model_name: selected.model_name,
+      brand: selected.brand,
+      category: selected.category,
+      color: selected.color,
+      size: selected.size,
+      mrp: Number(selected.mrp),
+      selling_price: selected.selling_price != null ? Number(selected.selling_price) : null,
+      cost_price: selected.cost_price != null ? Number(selected.cost_price) : null,
+      hsn_code: selected.hsn_code,
+      country_of_origin: selected.country_of_origin,
+      description: selected.description,
+      weight: selected.weight != null ? Number(selected.weight) : null,
+      barcode: selected.barcode,
+    };
+
+    // Pre-flight validation (product/template/sheet/barcode/objects/fit)
+    const pre = validatePdfInputs({
+      template: activeTemplate,
+      sheet: activeSheet,
+      objects,
+      product: bound,
+      productName: selected.model_name,
+      totalLabels,
+    });
+    if (!pre.ok) {
+      toast.error(pre.message);
+      return;
+    }
+
     setPrinting(true);
     const jobId = crypto.randomUUID();
     const job: PrintJob = {
@@ -340,36 +381,50 @@ function PrintWorkspace() {
       product_name: selected.model_name,
       quantity: totalLabels,
       status: "pending",
-      message: "Loading template…",
+      message: "Generating vector PDF…",
     };
     setQueue((q) => [job, ...q].slice(0, 50));
 
-    const update = (message: string) =>
-      setQueue((q) => q.map((j) => (j.id === jobId ? { ...j, message } : j)));
-
     try {
-      await new Promise((r) => setTimeout(r, 120));
-      update("Loading label sheet…");
-      await new Promise((r) => setTimeout(r, 120));
-      update("Generating grid…");
-      await new Promise((r) => setTimeout(r, 150));
-      update("Generating vector PDF… (Build 05C)");
-      await new Promise((r) => setTimeout(r, 200));
+      // Yield to UI, then run generation (sync CPU work).
+      await new Promise((r) => setTimeout(r, 0));
+      const doc = generateLabelSheetPdf({
+        template: activeTemplate,
+        sheet: activeSheet,
+        objects,
+        product: bound,
+        productName: selected.model_name,
+        totalLabels,
+      });
+      const fileName = `${activeTemplate.template_name}-${selected.product_code}-${new Date()
+        .toISOString()
+        .replace(/[:.]/g, "-")}.pdf`;
+      setPdfDoc(doc);
+      setPdfFileName(fileName);
+      setPdfInfo({
+        paperSize: activeSheet.paper_size,
+        paperWidthMm: Number(activeSheet.paper_width_mm),
+        paperHeightMm: Number(activeSheet.paper_height_mm),
+        rows: activeSheet.rows,
+        columns: activeSheet.columns,
+        totalLabels,
+        templateName: activeTemplate.template_name,
+        productName: selected.model_name,
+      });
+      setPdfOpen(true);
       setQueue((q) =>
         q.map((j) =>
           j.id === jobId
-            ? { ...j, status: "completed", message: "Ready to send to printer (Build 05C)." }
+            ? { ...j, status: "completed", message: "Vector PDF ready — preview open." }
             : j,
         ),
       );
-      toast.success(
-        `Prepared ${totalLabels} label${totalLabels > 1 ? "s" : ""} for ${selected.model_name}`,
-      );
     } catch (e: any) {
+      const msg = e?.message ?? "PDF generation failed";
       setQueue((q) =>
-        q.map((j) => (j.id === jobId ? { ...j, status: "failed", message: e?.message ?? "Failed" } : j)),
+        q.map((j) => (j.id === jobId ? { ...j, status: "failed", message: msg } : j)),
       );
-      toast.error("Print job failed");
+      toast.error(msg);
     } finally {
       setPrinting(false);
     }
@@ -669,6 +724,15 @@ function PrintWorkspace() {
           objects={objectsQ.data ?? []}
         />
       )}
+
+      {/* Vector PDF preview (Build 05C) */}
+      <PdfPreviewDialog
+        open={pdfOpen}
+        onOpenChange={setPdfOpen}
+        doc={pdfDoc}
+        info={pdfInfo}
+        fileName={pdfFileName}
+      />
     </div>
   );
 
