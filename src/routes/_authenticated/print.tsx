@@ -159,6 +159,10 @@ function PrintWorkspace() {
     barcodeCount: number;
     pageCount: number;
     byteSize: number;
+    mimeType: string;
+    generatedAt: string;
+    outputCalls: number;
+    reused: boolean;
   } | null>(null);
 
   // Product list
