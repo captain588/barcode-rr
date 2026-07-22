@@ -13,6 +13,7 @@ import {
   Search,
   User as UserIcon,
   LayoutGrid,
+  Grid3x3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
