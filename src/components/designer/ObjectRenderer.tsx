@@ -47,11 +47,16 @@ function BarcodeRender({
   const ref = useRef<SVGSVGElement>(null);
   const orientation = (props.orientation ?? 0) as 0 | 90 | 180 | 270;
   const vertical = orientation === 90 || orientation === 270;
+  const product = useProductBinding((s) => s.product);
+  const value =
+    props.boundToProduct && product?.barcode
+      ? product.barcode
+      : props.value || " ";
 
   useEffect(() => {
     if (!ref.current) return;
     try {
-      JsBarcode(ref.current, props.value || " ", {
+      JsBarcode(ref.current, value, {
         format: props.symbology || "CODE128",
         displayValue: props.humanReadable && props.textPosition !== "none",
         textPosition: props.textPosition === "top" ? "top" : "bottom",
@@ -66,10 +71,8 @@ function BarcodeRender({
       svg.innerHTML =
         '<text x="4" y="14" font-size="10" fill="#dc2626">Invalid barcode</text>';
     }
-  }, [props.value, props.symbology, props.humanReadable, props.textPosition, props.barWidth, w, h]);
+  }, [value, props.symbology, props.humanReadable, props.textPosition, props.barWidth, w, h]);
 
-  // When orientation is 90/270, render the SVG sized to the swapped dimensions
-  // then rotate so bars fill the object bounds. 0/180 render normally (180 flips).
   const innerStyle: React.CSSProperties = vertical
     ? {
         width: "100%",
@@ -125,8 +128,9 @@ function TextRender({
   props: TextProps | DynamicProps;
   dynamic?: boolean;
 }) {
+  const product = useProductBinding((s) => s.product);
   const raw = props.text || "";
-  const shown = dynamic ? renderSampleText(raw) : raw;
+  const shown = dynamic ? renderSampleText(raw, product) : raw;
   return (
     <div
       style={{
