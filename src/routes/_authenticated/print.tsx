@@ -152,6 +152,14 @@ function PrintWorkspace() {
   const [pdfDoc, setPdfDoc] = useState<jsPDF | null>(null);
   const [pdfInfo, setPdfInfo] = useState<PdfPreviewInfo | null>(null);
   const [pdfFileName, setPdfFileName] = useState("label.pdf");
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfDebug, setPdfDebug] = useState<{
+    renderMs: number;
+    objectCount: number;
+    barcodeCount: number;
+    pageCount: number;
+    byteSize: number;
+  } | null>(null);
 
   // Product list
   const productsQ = useQuery({
