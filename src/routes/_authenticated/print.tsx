@@ -514,10 +514,12 @@ function PrintWorkspace() {
         .toISOString()
         .replace(/[:.]/g, "-")}.pdf`;
 
+      const totalWithCopies = totalLabels * Math.max(1, settingsCopies);
       const barcodeCount =
-        objects.filter((o) => o.type === "barcode" || o.type === "qr").length * totalLabels;
+        objects.filter((o) => o.type === "barcode" || o.type === "qr").length * totalWithCopies;
       const perPage = activeSheet.rows * activeSheet.columns;
-      const pageCount = Math.max(1, Math.ceil(totalLabels / perPage));
+      const pageCount = Math.max(1, Math.ceil(totalWithCopies / perPage));
+
 
       setPdfBlob(blob);
       setPdfFileName(fileName);
