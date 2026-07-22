@@ -622,7 +622,7 @@ function PrintWorkspace() {
       {/* Main Layout */}
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(320px,30%)_1fr_minmax(260px,22%)]">
         {/* LEFT PANEL */}
-        <aside className="border-r bg-white flex flex-col min-h-0 overflow-y-auto max-h-[calc(100vh-8rem)] lg:max-h-none">
+        <aside className="border-r bg-white flex flex-col lg:min-h-0 lg:overflow-y-auto">
           {/* Product search & list */}
           <div className="p-3 border-b space-y-2">
             <div className="text-[11px] font-semibold uppercase text-slate-500">
