@@ -651,10 +651,22 @@ function PrintWorkspace() {
           onOpenChange={setProfileOpen}
           product={selected}
           templates={templatesQ.data ?? []}
+          sheets={sheetsQ.data ?? []}
           profile={profileQ.data ?? null}
           onSaved={() => {
             qc.invalidateQueries({ queryKey: ["print_profile", selected.id] });
           }}
+        />
+      )}
+
+      {/* Full-sheet preview dialog (internal Grid Engine output) */}
+      {activeTemplate && activeSheet && (
+        <SheetPreviewDialog
+          open={sheetPreviewOpen}
+          onOpenChange={setSheetPreviewOpen}
+          template={activeTemplate}
+          sheet={activeSheet}
+          objects={objectsQ.data ?? []}
         />
       )}
     </div>
