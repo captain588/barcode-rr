@@ -45,7 +45,7 @@ type Actions = {
   group: () => void;
   ungroup: () => void;
   // align / distribute
-  align: (edge: "left" | "right" | "hcenter" | "top" | "bottom" | "vcenter") => void;
+  align: (edge: "left" | "right" | "hcenter" | "top" | "bottom" | "vcenter", mode?: "first" | "canvas" | "bbox") => void;
   distribute: (axis: "h" | "v") => void;
   // style
   copyStyle: () => void;
