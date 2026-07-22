@@ -47,6 +47,20 @@ export type PdfSheet = {
   top_margin_mm: number;
 };
 
+export type PdfCalibration = {
+  hOffsetMm: number;
+  vOffsetMm: number;
+  scale: number; // 1 = 100%
+};
+
+export type PdfPrintSettings = {
+  copies: number;         // whole-document copies (multiplies pages/labels)
+  autoRotate: boolean;
+  orientation?: "auto" | "portrait" | "landscape";
+  fitPage?: boolean;      // true = fit content to paper; default false (actual size)
+  collate?: boolean;      // metadata only; whole doc always emitted once
+};
+
 export type PdfInputs = {
   template: PdfTemplate;
   sheet: PdfSheet;
@@ -55,7 +69,10 @@ export type PdfInputs = {
   productName: string;
   totalLabels: number;
   softwareVersion?: string;
+  calibration?: PdfCalibration;
+  settings?: PdfPrintSettings;
 };
+
 
 export type PdfValidation = { ok: boolean; message: string };
 
@@ -91,15 +108,34 @@ function orientedTemplate(t: PdfTemplate): [number, number] {
 
 export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   const { template, sheet, objects, product, productName, totalLabels } = input;
+  const settings: PdfPrintSettings = {
+    copies: 1,
+    autoRotate: true,
+    orientation: "auto",
+    fitPage: false,
+    collate: true,
+    ...(input.settings || {}),
+  };
+  const calibration: PdfCalibration = {
+    hOffsetMm: 0,
+    vOffsetMm: 0,
+    scale: 1,
+    ...(input.calibration || {}),
+  };
 
   const paperW = Number(sheet.paper_width_mm);
   const paperH = Number(sheet.paper_height_mm);
-  const orientation: "portrait" | "landscape" = paperW > paperH ? "landscape" : "portrait";
+  const paperOrientation: "portrait" | "landscape" =
+    paperW > paperH ? "landscape" : "portrait";
+  const chosenOrientation: "portrait" | "landscape" =
+    settings.orientation && settings.orientation !== "auto"
+      ? settings.orientation
+      : paperOrientation;
 
   const doc = new jsPDF({
     unit: "mm",
     format: [paperW, paperH],
-    orientation,
+    orientation: chosenOrientation,
     compress: true,
   });
 
@@ -118,12 +154,40 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   const offY = Math.max(0, (Number(sheet.label_height_mm) - tplH) / 2);
 
   const perPage = sheet.rows * sheet.columns;
-  const total = Math.max(1, totalLabels);
+  const copies = Math.max(1, Math.floor(settings.copies || 1));
+  const total = Math.max(1, totalLabels) * copies;
   const pages = Math.ceil(total / perPage);
+
+  // If "fit page" is requested, compute a uniform scale so the full grid
+  // rectangle fits the paper. Multiplied by calibration.scale.
+  let contentScale = calibration.scale;
+  if (settings.fitPage) {
+    const gridW =
+      Number(sheet.left_margin_mm) * 2 + sheet.columns * Number(sheet.label_width_mm) +
+      (sheet.columns - 1) * Number(sheet.h_gap_mm);
+    const gridH =
+      Number(sheet.top_margin_mm) * 2 + sheet.rows * Number(sheet.label_height_mm) +
+      (sheet.rows - 1) * Number(sheet.v_gap_mm);
+    const fit = Math.min(paperW / gridW, paperH / gridH);
+    contentScale = contentScale * Math.min(1, fit);
+  }
+
+  const hasTransform =
+    contentScale !== 1 || calibration.hOffsetMm !== 0 || calibration.vOffsetMm !== 0;
 
   let drawn = 0;
   for (let p = 0; p < pages; p++) {
-    if (p > 0) doc.addPage([paperW, paperH], orientation);
+    if (p > 0) doc.addPage([paperW, paperH], chosenOrientation);
+    if (hasTransform) {
+      doc.saveGraphicsState();
+      const s = contentScale;
+      const M = new (doc as any).Matrix(
+        s, 0, 0, s,
+        calibration.hOffsetMm,
+        calibration.vOffsetMm,
+      );
+      (doc as any).setCurrentTransformationMatrix(M);
+    }
     for (let r = 0; r < sheet.rows && drawn < total; r++) {
       for (let c = 0; c < sheet.columns && drawn < total; c++) {
         const x0 = Number(sheet.left_margin_mm) + c * pitchX + offX;
@@ -132,6 +196,7 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
         drawn++;
       }
     }
+    if (hasTransform) doc.restoreGraphicsState();
   }
 
   if (drawn !== total) {
@@ -140,8 +205,91 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     );
   }
 
+  // Autorotate hint (metadata only; PDF page orientation already chosen above).
+  void settings.autoRotate;
+
   return doc;
 }
+
+// ----------- Printer Calibration Test Sheet -----------
+//
+// Emits a single-page PDF with crosshairs at each corner (10mm from the paper
+// edge), a centered ruler, and instructions. Operator prints at 100% actual
+// size, measures the offset from the paper edge to the printed crosshair,
+// subtracts 10mm — the difference is the printer's Horizontal / Vertical
+// offset in mm.
+export function generateCalibrationPdf(sheet: PdfSheet): jsPDF {
+  const paperW = Number(sheet.paper_width_mm);
+  const paperH = Number(sheet.paper_height_mm);
+  const orientation: "portrait" | "landscape" = paperW > paperH ? "landscape" : "portrait";
+  const doc = new jsPDF({
+    unit: "mm",
+    format: [paperW, paperH],
+    orientation,
+    compress: true,
+  });
+  doc.setProperties({
+    title: "LabelForge — Printer Calibration Sheet",
+    creator: "LabelForge",
+    author: "LabelForge",
+  });
+
+  const M = 10; // crosshair inset from edge (mm)
+  const L = 15; // crosshair arm length (mm)
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.2);
+
+  const corners: [number, number, string][] = [
+    [M, M, "TL"],
+    [paperW - M, M, "TR"],
+    [M, paperH - M, "BL"],
+    [paperW - M, paperH - M, "BR"],
+  ];
+  for (const [cx, cy, label] of corners) {
+    doc.line(cx - L / 2, cy, cx + L / 2, cy);
+    doc.line(cx, cy - L / 2, cx, cy + L / 2);
+    doc.circle(cx, cy, 1.5, "S");
+    doc.setFontSize(7);
+    doc.setTextColor(80, 80, 80);
+    doc.text(`${label} (${M}mm, ${M}mm)`, cx + 3, cy - 3);
+  }
+
+  // Centered instruction block
+  doc.setFontSize(14);
+  doc.setTextColor(0, 0, 0);
+  doc.text("Printer Calibration Sheet", paperW / 2, paperH / 2 - 10, { align: "center" });
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  const lines = [
+    "1. Print this page at 100% actual size (no scaling).",
+    "2. Measure the distance from the paper edge to the printed crosshair.",
+    "3. Horizontal offset = (measured X) − 10 mm.",
+    "4. Vertical offset = (measured Y) − 10 mm.",
+    "5. Enter values in the Calibration Wizard, then Save.",
+  ];
+  lines.forEach((t, i) => {
+    doc.text(t, paperW / 2, paperH / 2 + i * 5, { align: "center" });
+  });
+
+  // Ruler along the top edge (0..100mm)
+  const ry = 25;
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.15);
+  const rulerLen = Math.min(100, paperW - 2 * M);
+  const rx0 = (paperW - rulerLen) / 2;
+  doc.line(rx0, ry, rx0 + rulerLen, ry);
+  for (let mm = 0; mm <= rulerLen; mm++) {
+    const h = mm % 10 === 0 ? 3 : mm % 5 === 0 ? 2 : 1;
+    doc.line(rx0 + mm, ry, rx0 + mm, ry + h);
+    if (mm % 10 === 0) {
+      doc.setFontSize(6);
+      doc.text(`${mm}`, rx0 + mm, ry + 6, { align: "center" });
+    }
+  }
+
+  return doc;
+}
+
 
 // ----------- label & object drawing -----------
 
