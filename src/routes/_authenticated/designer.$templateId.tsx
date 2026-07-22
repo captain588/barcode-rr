@@ -713,15 +713,69 @@ function DesignerPage() {
       )}
 
       {userId && (
-        <TemplateFormDialog
-          open={propsOpen}
-          onOpenChange={setPropsOpen}
-          mode="edit"
+        <ProductSelectDialog
+          open={productDialogOpen}
+          onOpenChange={setProductDialogOpen}
           userId={userId}
-          initial={t as TemplateRow}
-          onSaved={() => { setPropsOpen(false); templateQ.refetch(); }}
+          onSelect={(p) => applyProduct(p)}
         />
       )}
+    </div>
+  );
+}
+
+function ProductHeaderBar({
+  product,
+  onSelect,
+  onClear,
+}: {
+  product: BoundProduct | null;
+  onSelect: () => void;
+  onClear: () => void;
+}) {
+  if (!product) {
+    return (
+      <div className="border-b border-slate-200 bg-amber-50 px-3 py-1.5 flex items-center justify-between text-xs">
+        <span className="text-amber-900">
+          No product selected — dynamic fields show sample data.
+        </span>
+        <button
+          onClick={onSelect}
+          className="px-2 py-1 text-[11px] rounded bg-white border border-amber-300 hover:bg-amber-100 font-medium"
+        >
+          Select Product
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 flex items-center gap-3 text-xs">
+      <span className="text-[10px] uppercase tracking-wide text-slate-500">Product</span>
+      <span className="font-mono font-semibold text-slate-900">{product.product_code}</span>
+      <span className="text-slate-700">{product.model_name}</span>
+      {product.color && <span className="text-slate-500">· {product.color}</span>}
+      {product.size && <span className="text-slate-500">· {product.size}</span>}
+      <span className="ml-2 text-slate-900 font-semibold">
+        ₹{Number(product.mrp).toLocaleString("en-IN")}
+      </span>
+      <span className="font-mono text-[10px] text-slate-500 truncate">{product.barcode}</span>
+      <div className="ml-auto flex items-center gap-1">
+        <button
+          onClick={onSelect}
+          className="px-2 py-1 text-[11px] rounded hover:bg-slate-200"
+        >
+          Change
+        </button>
+        <button
+          onClick={onClear}
+          className="px-2 py-1 text-[11px] rounded hover:bg-slate-200 text-slate-600"
+        >
+          Clear
+        </button>
+      </div>
+    </div>
+  );
+}
     </div>
   );
 }
