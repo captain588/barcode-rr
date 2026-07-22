@@ -525,7 +525,7 @@ function PrintWorkspace() {
       setPdfFileName(fileName);
       setPdfDebug({
         renderMs,
-        objectCount: objects.length * totalLabels,
+        objectCount: objects.length * totalWithCopies,
         barcodeCount,
         pageCount,
         byteSize: blob.size,
