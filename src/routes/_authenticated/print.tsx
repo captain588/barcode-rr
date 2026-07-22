@@ -1041,29 +1041,14 @@ function SheetPreviewDialog({
                   style={{
                     left: Math.max(0, offsetX) * scale,
                     top: Math.max(0, offsetY) * scale,
-                    width: tplW * scale,
-                    height: tplH * scale,
                   }}
                 >
-                  {objects
-                    .filter((o) => o.visible)
-                    .map((o) => (
-                      <div
-                        key={`${c.n}-${o.id}`}
-                        style={{
-                          position: "absolute",
-                          left: o.x * scale,
-                          top: o.y * scale,
-                          width: o.w * scale,
-                          height: o.h * scale,
-                          opacity: o.opacity,
-                          transform: o.rotation ? `rotate(${o.rotation}deg)` : undefined,
-                          transformOrigin: "center center",
-                        }}
-                      >
-                        <ObjectRenderer obj={o} />
-                      </div>
-                    ))}
+                  <PrintLabelRenderer
+                    widthMm={tplW}
+                    heightMm={tplH}
+                    pxPerMm={scale}
+                    objects={objects}
+                  />
                 </div>
               </div>
             ))}
