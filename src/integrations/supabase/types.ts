@@ -14,7 +14,60 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      application_settings: {
+        Row: {
+          company_logo: string | null
+          company_name: string
+          date_format: string
+          id: string
+          theme: string
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          company_logo?: string | null
+          company_name?: string
+          date_format?: string
+          id?: string
+          theme?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Update: {
+          company_logo?: string | null
+          company_name?: string
+          date_format?: string
+          id?: string
+          theme?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string | null
+          full_name: string | null
+          id: string
+          role: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id: string
+          role?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+          role?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
