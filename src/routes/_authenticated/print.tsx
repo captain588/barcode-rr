@@ -545,6 +545,52 @@ function PrintWorkspace() {
             : j,
         ),
       );
+
+      // Persist successful print in Print History (Build 07C)
+      try {
+        const { data: u } = await supabase.auth.getUser();
+        if (u.user) {
+          await supabase.from("print_history").insert({
+            user_id: u.user.id,
+            print_job_id: jobId,
+            product_id: selected.id,
+            template_id: activeTemplate.id,
+            label_sheet_id: activeSheet.id,
+            printer_id: activePrinter?.id ?? null,
+            printer_profile_id: profileQ.data?.id ?? null,
+            printer_name: activePrinter?.name ?? null,
+            product_code: selected.product_code,
+            product_name: selected.model_name,
+            template_name: activeTemplate.template_name,
+            sheet_name: activeSheet.sheet_name,
+            copies,
+            labels_per_product: labelsPerProduct,
+            labels_printed: totalWithCopies,
+            pdf_reference: fileName,
+            pdf_byte_size: blob.size,
+            calibration_reference: activePrinter
+              ? {
+                  hOffsetMm: Number(activePrinter.h_offset_mm) || 0,
+                  vOffsetMm: Number(activePrinter.v_offset_mm) || 0,
+                  scale: Number(activePrinter.scale) || 1,
+                }
+              : null,
+            print_settings: {
+              copies: settingsCopies,
+              autoRotate,
+              orientation: orientationPref,
+              fitPage: printMode === "fit",
+              collate,
+            },
+            status: "completed",
+            message: "Vector PDF generated",
+            printed_by: u.user.email ?? null,
+          });
+          qc.invalidateQueries({ queryKey: ["print_history"] });
+        }
+      } catch (histErr) {
+        console.warn("[print_history] insert failed", histErr);
+      }
     } catch (e: any) {
       const msg = e?.message ?? "PDF generation failed";
       setPdfError(msg);
@@ -556,6 +602,139 @@ function PrintWorkspace() {
       setPrinting(false);
     }
   }
+
+  // ----- Reprint from stored history (Build 07C) -----
+  async function reprintFromHistory(row: PrintHistoryRow) {
+    if (!row.product_id || !row.template_id || !row.label_sheet_id) {
+      toast.error("Stored print job is missing product, template, or label sheet.");
+      return;
+    }
+    setPrinting(true);
+    try {
+      const [prodRes, tplRes, sheetRes] = await Promise.all([
+        supabase.from("products").select("*").eq("id", row.product_id).maybeSingle(),
+        supabase.from("label_templates").select("*").eq("id", row.template_id).maybeSingle(),
+        supabase.from("label_sheets").select("*").eq("id", row.label_sheet_id).maybeSingle(),
+      ]);
+      if (prodRes.error || !prodRes.data) throw new Error("Product no longer exists.");
+      if (tplRes.error || !tplRes.data) throw new Error("Template no longer exists.");
+      if (sheetRes.error || !sheetRes.data) throw new Error("Label sheet no longer exists.");
+
+      const product = prodRes.data as ProductRow;
+      const template = tplRes.data as TemplateRow;
+      const sheet = sheetRes.data as SheetRow;
+
+      const objRes = await supabase
+        .from("template_objects")
+        .select("*")
+        .eq("template_id", template.id)
+        .order("layer_order", { ascending: true });
+      if (objRes.error) throw objRes.error;
+      const objects: DesignObject[] = (objRes.data ?? []).map((r: any) => {
+        const props = (r.properties as Record<string, unknown>) || {};
+        const { __name, __groupId, ...rest } = props as {
+          __name?: string;
+          __groupId?: string | null;
+          [k: string]: unknown;
+        };
+        return {
+          id: r.id,
+          type: r.object_type,
+          x: Number(r.x_mm),
+          y: Number(r.y_mm),
+          w: Number(r.width_mm),
+          h: Number(r.height_mm),
+          rotation: r.rotation,
+          layer: r.layer_order,
+          locked: r.locked,
+          visible: r.visible,
+          opacity: Number(r.opacity),
+          props: rest,
+          name: __name,
+          groupId: __groupId ?? null,
+        };
+      });
+
+      const bound: BoundProduct = {
+        id: product.id,
+        product_code: product.product_code,
+        model_number: product.model_number,
+        model_name: product.model_name,
+        brand: product.brand,
+        category: product.category,
+        color: product.color,
+        size: product.size,
+        mrp: Number(product.mrp),
+        selling_price: product.selling_price != null ? Number(product.selling_price) : null,
+        cost_price: product.cost_price != null ? Number(product.cost_price) : null,
+        hsn_code: product.hsn_code,
+        country_of_origin: product.country_of_origin,
+        description: product.description,
+        weight: product.weight != null ? Number(product.weight) : null,
+        barcode: product.barcode,
+      };
+
+      const totalLabelsHist = Math.max(1, row.labels_printed || row.copies || 1);
+
+      const pre = validatePdfInputs({
+        template,
+        sheet,
+        objects,
+        product: bound,
+        productName: product.model_name,
+        totalLabels: totalLabelsHist,
+      });
+      if (!pre.ok) throw new Error(pre.message);
+
+      setPdfError(null);
+      setPdfDebug(null);
+      setPdfBlob(null);
+      setPdfInfo({
+        paperSize: sheet.paper_size,
+        paperWidthMm: Number(sheet.paper_width_mm),
+        paperHeightMm: Number(sheet.paper_height_mm),
+        rows: sheet.rows,
+        columns: sheet.columns,
+        totalLabels: totalLabelsHist,
+        templateName: template.template_name,
+        productName: product.model_name,
+      });
+      setPdfOpen(true);
+      await new Promise((r) => setTimeout(r, 0));
+
+      const doc = generateLabelSheetPdf({
+        template,
+        sheet,
+        objects,
+        product: bound,
+        productName: product.model_name,
+        totalLabels: totalLabelsHist,
+        calibration: row.calibration_reference ?? undefined,
+        settings: row.print_settings ?? undefined,
+      });
+      const rawBlob = doc.output("blob") as Blob;
+      const blob =
+        rawBlob.type === "application/pdf"
+          ? rawBlob
+          : new Blob([rawBlob], { type: "application/pdf" });
+      if (!blob || blob.size < 100) throw new Error("Reprint PDF stream is empty.");
+      const fileName =
+        row.pdf_reference ??
+        `${template.template_name}-${product.product_code}-reprint.pdf`;
+
+      setPdfBlob(blob);
+      setPdfFileName(fileName);
+      toast.success(`Reprint ready · ${product.model_name}`);
+    } catch (e: any) {
+      const msg = e?.message ?? "Reprint failed";
+      setPdfError(msg);
+      toast.error(msg);
+    } finally {
+      setPrinting(false);
+    }
+  }
+
+
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ["print_products"] });
