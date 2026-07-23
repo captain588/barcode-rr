@@ -742,6 +742,89 @@ function PrintWorkspace() {
     }
   }
 
+  // Download PDF from a history record — regenerate from stored config, save file.
+  async function downloadFromHistory(row: PrintHistoryRow) {
+    if (!row.product_id || !row.template_id || !row.label_sheet_id) {
+      toast.error("Stored print job is missing product, template, or label sheet.");
+      return;
+    }
+    try {
+      const [prodRes, tplRes, sheetRes] = await Promise.all([
+        supabase.from("products").select("*").eq("id", row.product_id).maybeSingle(),
+        supabase.from("label_templates").select("*").eq("id", row.template_id).maybeSingle(),
+        supabase.from("label_sheets").select("*").eq("id", row.label_sheet_id).maybeSingle(),
+      ]);
+      if (!prodRes.data) throw new Error("Product no longer exists.");
+      if (!tplRes.data) throw new Error("Template no longer exists.");
+      if (!sheetRes.data) throw new Error("Label sheet no longer exists.");
+      const product = prodRes.data as ProductRow;
+      const template = tplRes.data as TemplateRow;
+      const sheet = sheetRes.data as SheetRow;
+      const objRes = await supabase
+        .from("template_objects")
+        .select("*")
+        .eq("template_id", template.id)
+        .order("layer_order", { ascending: true });
+      if (objRes.error) throw objRes.error;
+      const objects: DesignObject[] = (objRes.data ?? []).map((r: any) => {
+        const props = (r.properties as Record<string, unknown>) || {};
+        const { __name, __groupId, ...rest } = props as {
+          __name?: string;
+          __groupId?: string | null;
+          [k: string]: unknown;
+        };
+        return {
+          id: r.id, type: r.object_type, x: Number(r.x_mm), y: Number(r.y_mm),
+          w: Number(r.width_mm), h: Number(r.height_mm), rotation: r.rotation,
+          layer: r.layer_order, locked: r.locked, visible: r.visible,
+          opacity: Number(r.opacity), props: rest, name: __name,
+          groupId: __groupId ?? null,
+        };
+      });
+      const bound: BoundProduct = {
+        id: product.id, product_code: product.product_code,
+        model_number: product.model_number, model_name: product.model_name,
+        brand: product.brand, category: product.category, color: product.color,
+        size: product.size, mrp: Number(product.mrp),
+        selling_price: product.selling_price != null ? Number(product.selling_price) : null,
+        cost_price: product.cost_price != null ? Number(product.cost_price) : null,
+        hsn_code: product.hsn_code, country_of_origin: product.country_of_origin,
+        description: product.description,
+        weight: product.weight != null ? Number(product.weight) : null,
+        barcode: product.barcode,
+      };
+      const total = Math.max(1, row.labels_printed || row.copies || 1);
+      const doc = generateLabelSheetPdf({
+        template, sheet, objects, product: bound,
+        productName: product.model_name, totalLabels: total,
+        calibration: row.calibration_reference ?? undefined,
+        settings: row.print_settings
+          ? {
+              copies: row.print_settings.copies ?? 1,
+              autoRotate: row.print_settings.autoRotate ?? true,
+              orientation: row.print_settings.orientation ?? "auto",
+              fitPage: row.print_settings.fitPage ?? false,
+              collate: row.print_settings.collate ?? true,
+            }
+          : undefined,
+      });
+      const rawBlob = doc.output("blob") as Blob;
+      const blob = rawBlob.type === "application/pdf"
+        ? rawBlob
+        : new Blob([rawBlob], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = row.pdf_reference ?? `${template.template_name}-${product.product_code}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast.success("PDF downloaded.");
+    } catch (e: any) {
+      toast.error(e?.message ?? "Download failed");
+    }
+  }
 
 
   function refreshAll() {
