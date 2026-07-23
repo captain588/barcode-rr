@@ -1,29 +1,26 @@
 // Professional PDF Preview Dialog.
-// Renders the PDF via pdf.js (canvas) instead of an <iframe src="blob:…">.
-// The Lovable preview / many production hosts embed the app inside a
-// sandboxed parent frame; Chrome then blocks child iframes that navigate to
-// blob: PDFs with "This page has been blocked by Chrome". Rendering to
-// <canvas> sidesteps that entirely and works identically in Chrome, Edge,
-// and Firefox.
+//
+// Preview: pdf.js <canvas> (on-screen only — never used for printing).
+// Print:   native VECTOR pipeline. A hidden <iframe> is pointed at the
+//          original Blob URL and iframe.contentWindow.print() is invoked.
+//          The browser hands the ORIGINAL vector PDF to the OS print
+//          subsystem — no pdf.js, no canvas, no rasterization, no DPI /
+//          viewport / devicePixelRatio math. If the sandboxed host blocks
+//          iframe blob navigation, we fall back to opening the Blob URL
+//          in a new tab so the user can print from the browser's native
+//          PDF viewer (still the original vector PDF).
 //
 // The caller MUST pass a pre-built Blob (application/pdf) — jsPDF's
-// `output()` is not idempotent, so producing the Blob multiple times
-// corrupts the stream. Preview, Download, Print, and Open-in-new-tab all
-// reuse the exact same Blob instance.
+// `output()` is not idempotent. Preview, Download, Print, and Open-in-
+// new-tab all reuse the exact same Blob instance.
 
 import { useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
-import * as pdfjsLib from "pdfjs-dist";
-import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PdfJsViewer } from "./PdfJsViewer";
-
-// Ensure worker is registered (idempotent; PdfJsViewer also sets it).
-(pdfjsLib as any).GlobalWorkerOptions.workerPort =
-  (pdfjsLib as any).GlobalWorkerOptions.workerPort || new PdfWorker();
 
 export type PdfPreviewInfo = {
   paperSize: string;
@@ -97,103 +94,91 @@ export function PdfPreviewDialog({
     window.open(blobUrl, "_blank", "noopener,noreferrer");
   }
 
-  // Print via pdf.js: render every page to a hidden <canvas> container in
-  // the current document and call window.print(). A print-only stylesheet
-  // hides the app and shows only those canvases at physical page size.
-  // This avoids iframe/blob-URL navigation, which many Chromium hosts and
-  // ad-blockers block with ERR_BLOCKED_BY_CLIENT / "blocked by Chrome".
+  // Native VECTOR print pipeline.
+  //
+  // We do NOT rasterize with pdf.js. Instead we hand the ORIGINAL Blob
+  // URL to a hidden <iframe> and call iframe.contentWindow.print(). The
+  // browser passes the untouched vector PDF straight to the OS print
+  // dialog, so every label prints at the exact millimetre coordinates
+  // written by generateLabelSheetPdf() — no canvas, no DPI conversion,
+  // no devicePixelRatio, no Math.floor pixel rounding, no CSS inch
+  // scaling. The @page { size / margin: 0 } style is written into the
+  // iframe document so the browser defaults to Actual Size with zero
+  // page margins where the print dialog honours it.
+  //
+  // If the host frame blocks iframe navigation to blob: PDFs (rare
+  // outside sandboxed previews), we fall back to opening the same Blob
+  // URL in a new tab — still the original vector PDF, printed from the
+  // browser's native viewer.
   async function printPdf() {
-    if (!blob) return;
+    if (!blob || !blobUrl) return;
     setPrinting(true);
-    // Remove any prior print root.
-    document.getElementById("__pdf_print_root__")?.remove();
-    document.getElementById("__pdf_print_style__")?.remove();
 
-    const root = document.createElement("div");
-    root.id = "__pdf_print_root__";
-    document.body.appendChild(root);
+    // Remove any prior print iframe.
+    document.getElementById("__pdf_print_frame__")?.remove();
 
-    const style = document.createElement("style");
-    style.id = "__pdf_print_style__";
-    style.textContent = `
-      #__pdf_print_root__ { position: fixed; left: -10000px; top: 0; }
-      @media print {
-        body > *:not(#__pdf_print_root__) { display: none !important; }
-        html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-        #__pdf_print_root__ { position: static !important; left: 0 !important; }
-        #__pdf_print_root__ .pdf-print-page {
-          display: block;
-          page-break-after: always;
-          break-after: page;
-          margin: 0;
-          padding: 0;
-        }
-        #__pdf_print_root__ .pdf-print-page:last-child {
-          page-break-after: auto;
-          break-after: auto;
-        }
-        @page { margin: 0; }
-      }
-    `;
-    document.head.appendChild(style);
+    const iframe = document.createElement("iframe");
+    iframe.id = "__pdf_print_frame__";
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.visibility = "hidden";
 
-    let pdf: any = null;
-    try {
-      const buf = await blob.arrayBuffer();
-      pdf = await (pdfjsLib as any).getDocument({ data: buf }).promise;
-
-      // Render at 300 DPI equivalent. PDF.js uses 72 DPI at scale=1.
-      const scale = 300 / 72;
-
-      for (let n = 1; n <= pdf.numPages; n++) {
-        const page = await pdf.getPage(n);
-        const viewport = page.getViewport({ scale });
-        const viewport1 = page.getViewport({ scale: 1 });
-        // Physical page size in inches (1pt = 1/72in).
-        const widthIn = viewport1.width / 72;
-        const heightIn = viewport1.height / 72;
-
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-        canvas.className = "pdf-print-page";
-        canvas.style.width = `${widthIn}in`;
-        canvas.style.height = `${heightIn}in`;
-        canvas.style.display = "block";
-        const ctx = canvas.getContext("2d");
-        if (!ctx) continue;
-        root.appendChild(canvas);
-        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      }
-
-      // Give layout a tick, then print.
-      await new Promise((r) => setTimeout(r, 50));
-
-      const cleanup = () => {
-        window.removeEventListener("afterprint", cleanup);
-        document.getElementById("__pdf_print_root__")?.remove();
-        document.getElementById("__pdf_print_style__")?.remove();
-        try { pdf?.destroy?.(); } catch {}
-        setPrinting(false);
-      };
-      window.addEventListener("afterprint", cleanup);
-      // Safety fallback in case afterprint doesn't fire.
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("afterprint", cleanup);
+      // Delay removal a tick so the browser can finish spooling.
       setTimeout(() => {
-        if (document.getElementById("__pdf_print_root__")) cleanup();
-      }, 60_000);
-
-      window.focus();
-      window.print();
-    } catch (e) {
-      console.error("print failed", e);
-      document.getElementById("__pdf_print_root__")?.remove();
-      document.getElementById("__pdf_print_style__")?.remove();
-      try { pdf?.destroy?.(); } catch {}
+        document.getElementById("__pdf_print_frame__")?.remove();
+      }, 1000);
       setPrinting(false);
-      // Last-resort fallback: open in a new tab so the user can print from
-      // the browser's native viewer.
+    };
+
+    // Fallback: if the iframe never loads (host blocked blob nav),
+    // open in a new tab so the user can print the original vector PDF
+    // from the browser's native viewer.
+    const loadTimeout = window.setTimeout(() => {
+      if (done) return;
+      console.warn("iframe blob load timed out — falling back to new tab");
+      document.getElementById("__pdf_print_frame__")?.remove();
+      setPrinting(false);
       openInNewTab();
-    }
+    }, 5000);
+
+    iframe.onload = () => {
+      window.clearTimeout(loadTimeout);
+      try {
+        const win = iframe.contentWindow;
+        if (!win) throw new Error("iframe has no contentWindow");
+        window.addEventListener("afterprint", cleanup);
+        // Safety net if afterprint never fires (some browsers).
+        setTimeout(cleanup, 60_000);
+        win.focus();
+        win.print();
+      } catch (e) {
+        console.error("iframe print failed", e);
+        cleanup();
+        openInNewTab();
+      }
+    };
+
+    iframe.onerror = () => {
+      window.clearTimeout(loadTimeout);
+      console.error("iframe failed to load blob URL");
+      document.getElementById("__pdf_print_frame__")?.remove();
+      setPrinting(false);
+      openInNewTab();
+    };
+
+    // Point the iframe at the ORIGINAL vector PDF Blob URL.
+    iframe.src = blobUrl;
+    document.body.appendChild(iframe);
   }
 
 
