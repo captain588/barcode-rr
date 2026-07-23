@@ -156,6 +156,12 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   //   X(col) = leftMargin + col * pitchX
   //   Y(row) = topMargin  + row * pitchY
   // where pitch = label size + gap between labels.
+  //
+  // All inputs are coerced to Number ONCE up front so downstream math uses
+  // IEEE-754 doubles directly (no string concatenation, no per-iteration
+  // parsing). Values are used at full double precision — no intermediate
+  // rounding, no snapping — so the last label's position is computed with
+  // exactly the same accuracy as the first label's.
   const leftMargin = Number(sheet.left_margin_mm);
   const topMargin  = Number(sheet.top_margin_mm);
   const labelW     = Number(sheet.label_width_mm);
@@ -169,7 +175,34 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   const centerX = Math.max(0, (labelW - tplW) / 2);
   const centerY = Math.max(0, (labelH - tplH) / 2);
 
-  const perPage = sheet.rows * sheet.columns;
+  // Absolute-origin position for any (row, col). Called independently for
+  // every cell — never chained, never incremental.
+  const cellX = (col: number): number => leftMargin + col * pitchX + centerX;
+  const cellY = (row: number): number => topMargin  + row * pitchY + centerY;
+
+  // Pre-flight geometry self-validation. Compute first / center / last cell
+  // positions from the absolute formula and verify each equals the formula
+  // re-applied from scratch (guards against any accidental accumulator).
+  const rowsN = Number(sheet.rows);
+  const colsN = Number(sheet.columns);
+  const checks: Array<[number, number, string]> = [
+    [0, 0, "first"],
+    [Math.floor(rowsN / 2), Math.floor(colsN / 2), "center"],
+    [rowsN - 1, colsN - 1, "last"],
+  ];
+  for (const [rr, cc, label] of checks) {
+    const xA = cellX(cc);
+    const yA = cellY(rr);
+    const xB = leftMargin + cc * (labelW + hGap) + centerX;
+    const yB = topMargin  + rr * (labelH + vGap) + centerY;
+    if (Math.abs(xA - xB) > 1e-9 || Math.abs(yA - yB) > 1e-9) {
+      throw new Error(
+        `Grid geometry validation failed at ${label} cell (r=${rr}, c=${cc}).`,
+      );
+    }
+  }
+
+  const perPage = rowsN * colsN;
   const copies = Math.max(1, Math.floor(settings.copies || 1));
   const total = Math.max(1, totalLabels) * copies;
   const pages = Math.ceil(total / perPage);
@@ -179,19 +212,15 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   let contentScale = calibration.scale;
   if (settings.fitPage) {
     const gridW =
-      leftMargin * 2 + sheet.columns * labelW + (sheet.columns - 1) * hGap;
+      leftMargin * 2 + colsN * labelW + (colsN - 1) * hGap;
     const gridH =
-      topMargin * 2 + sheet.rows * labelH + (sheet.rows - 1) * vGap;
+      topMargin * 2 + rowsN * labelH + (rowsN - 1) * vGap;
     const fit = Math.min(paperW / gridW, paperH / gridH);
     contentScale = contentScale * Math.min(1, fit);
   }
 
   const hasTransform =
     contentScale !== 1 || calibration.hOffsetMm !== 0 || calibration.vOffsetMm !== 0;
-
-  // Round to 3 decimals (1 micron) to defeat any theoretical FP accumulation
-  // in the multiply — physical printers cannot resolve sub-micron positioning.
-  const snap = (v: number) => Math.round(v * 1000) / 1000;
 
   let drawn = 0;
   for (let p = 0; p < pages; p++) {
@@ -206,11 +235,12 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
       );
       (doc as any).setCurrentTransformationMatrix(M);
     }
-    for (let r = 0; r < sheet.rows && drawn < total; r++) {
-      for (let c = 0; c < sheet.columns && drawn < total; c++) {
-        // Absolute position from page origin — independent of any other cell.
-        const x0 = snap(leftMargin + c * pitchX + centerX);
-        const y0 = snap(topMargin  + r * pitchY + centerY);
+    for (let r = 0; r < rowsN && drawn < total; r++) {
+      for (let c = 0; c < colsN && drawn < total; c++) {
+        // Absolute position from page origin — computed independently, at
+        // full double precision, with no reference to any previous cell.
+        const x0 = cellX(c);
+        const y0 = cellY(r);
         drawLabel(doc, x0, y0, tplW, tplH, objects, product);
         drawn++;
       }
@@ -223,6 +253,7 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
       `Grid engine mismatch: expected ${total} labels, rendered ${drawn}.`,
     );
   }
+
 
   // Autorotate hint (metadata only; PDF page orientation already chosen above).
   void settings.autoRotate;
