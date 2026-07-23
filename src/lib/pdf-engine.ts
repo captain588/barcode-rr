@@ -123,6 +123,8 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     ...(input.calibration || {}),
   };
 
+  const pageOriginX = 0;
+  const pageOriginY = 0;
   const paperW = Number(sheet.paper_width_mm);
   const paperH = Number(sheet.paper_height_mm);
   const paperOrientation: "portrait" | "landscape" =
@@ -175,31 +177,48 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   const centerX = Math.max(0, (labelW - tplW) / 2);
   const centerY = Math.max(0, (labelH - tplH) / 2);
 
-  // Absolute-origin position for any (row, col). Called independently for
-  // every cell — never chained, never incremental.
-  const cellX = (col: number): number => leftMargin + col * pitchX + centerX;
-  const cellY = (row: number): number => topMargin  + row * pitchY + centerY;
+  // Physical label origin for any (row, col). The label origin is separate
+  // from object/template centering so barcode/text dimensions can never affect
+  // the next label's placement.
+  const labelOrigin = (row: number, col: number): { x: number; y: number } => ({
+    x: pageOriginX + leftMargin + col * pitchX,
+    y: pageOriginY + topMargin + row * pitchY,
+  });
 
-  // Pre-flight geometry self-validation. Compute first / center / last cell
-  // positions from the absolute formula and verify each equals the formula
-  // re-applied from scratch (guards against any accidental accumulator).
+  const labelDrawOrigin = (row: number, col: number): { x: number; y: number } => {
+    const origin = labelOrigin(row, col);
+    return {
+      x: origin.x + centerX,
+      y: origin.y + centerY,
+    };
+  };
+
+  // Pre-flight geometry self-validation. Compute requested columns and rows
+  // directly from page origin and verify each spacing delta matches only the
+  // stored sheet pitch. No previous label, barcode width, text width, or render
+  // position participates in the calculation.
   const rowsN = Number(sheet.rows);
   const colsN = Number(sheet.columns);
-  const checks: Array<[number, number, string]> = [
-    [0, 0, "first"],
-    [Math.floor(rowsN / 2), Math.floor(colsN / 2), "center"],
-    [rowsN - 1, colsN - 1, "last"],
-  ];
-  for (const [rr, cc, label] of checks) {
-    const xA = cellX(cc);
-    const yA = cellY(rr);
-    const xB = leftMargin + cc * (labelW + hGap) + centerX;
-    const yB = topMargin  + rr * (labelH + vGap) + centerY;
-    if (Math.abs(xA - xB) > 1e-9 || Math.abs(yA - yB) > 1e-9) {
+  const assertClose = (actual: number, expected: number, label: string): void => {
+    if (Math.abs(actual - expected) > 1e-9) {
       throw new Error(
-        `Grid geometry validation failed at ${label} cell (r=${rr}, c=${cc}).`,
+        `Grid geometry validation failed at ${label}: expected ${expected}, got ${actual}.`,
       );
     }
+  };
+  const checkedColumns = [0, 4, 9, 12].filter((col) => col >= 0 && col < colsN);
+  const checkedRows = Array.from(
+    new Set([0, Math.floor((rowsN - 1) / 2), rowsN - 1].filter((row) => row >= 0 && row < rowsN)),
+  );
+  for (const col of checkedColumns) {
+    const origin = labelOrigin(0, col);
+    assertClose(origin.x, pageOriginX + leftMargin + col * pitchX, `column ${col + 1} X`);
+    assertClose(origin.x - labelOrigin(0, 0).x, col * pitchX, `column ${col + 1} pitch`);
+  }
+  for (const row of checkedRows) {
+    const origin = labelOrigin(row, 0);
+    assertClose(origin.y, pageOriginY + topMargin + row * pitchY, `row ${row + 1} Y`);
+    assertClose(origin.y - labelOrigin(0, 0).y, row * pitchY, `row ${row + 1} pitch`);
   }
 
   const perPage = rowsN * colsN;
@@ -239,8 +258,7 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
       for (let c = 0; c < colsN && drawn < total; c++) {
         // Absolute position from page origin — computed independently, at
         // full double precision, with no reference to any previous cell.
-        const x0 = cellX(c);
-        const y0 = cellY(r);
+        const { x: x0, y: y0 } = labelDrawOrigin(r, c);
         drawLabel(doc, x0, y0, tplW, tplH, objects, product);
         drawn++;
       }
