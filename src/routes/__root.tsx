@@ -78,21 +78,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "LabelForge — Barcode Label Printing" },
+      { title: "RR Label" },
       {
         name: "description",
         content:
           "Fast desktop-grade barcode label printing for manufacturing floors. Design, manage, and print product labels in a few clicks.",
       },
       { name: "author", content: "LabelForge" },
-      { property: "og:title", content: "LabelForge — Barcode Label Printing" },
+      { property: "og:title", content: "RR Label" },
       {
         property: "og:description",
         content:
-          "Fast desktop-grade barcode label printing for manufacturing floors.",
+          "Fast desktop-grade barcode label printing for manufacturing floors. Design, manage, and print product labels in a few clicks.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "RR Label" },
+      { name: "twitter:description", content: "Fast desktop-grade barcode label printing for manufacturing floors. Design, manage, and print product labels in a few clicks." },
+      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/5zN6eeK7tyftCvaF0ZtkIAk3axw2/social-images/social-1784814779687-ChatGPT_Image_Jul_23,_2026,_07_22_53_PM.webp" },
+      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/5zN6eeK7tyftCvaF0ZtkIAk3axw2/social-images/social-1784814779687-ChatGPT_Image_Jul_23,_2026,_07_22_53_PM.webp" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
