@@ -1116,7 +1116,7 @@ function PrintWorkspace() {
         </section>
 
         {/* RIGHT PANEL — Print Queue */}
-        <aside className="border-l bg-white flex flex-col lg:min-h-0">
+        <aside className="border-l bg-white flex flex-col lg:min-h-0 lg:overflow-y-auto">
           <div className="p-3 border-b flex items-center justify-between">
             <div>
               <div className="text-[11px] font-semibold uppercase text-slate-500">Print Queue</div>
@@ -1134,7 +1134,7 @@ function PrintWorkspace() {
               Clear
             </Button>
           </div>
-          <div className="flex-1 overflow-auto">
+          <div className="max-h-[40vh] overflow-auto">
             {queue.length === 0 ? (
               <div className="p-4 text-center text-xs text-muted-foreground">
                 <Printer className="h-6 w-6 mx-auto mb-2 text-slate-300" />
@@ -1144,6 +1144,13 @@ function PrintWorkspace() {
               queue.map((j) => <QueueRow key={j.id} job={j} onRemove={() => setQueue((q) => q.filter((x) => x.id !== j.id))} />)
             )}
           </div>
+
+          {/* Print History (Build 07C) — collapsible, below Print Queue */}
+          <PrintHistoryPanel
+            onReprint={(row) => void reprintFromHistory(row)}
+            onView={(row) => void reprintFromHistory(row)}
+            onDownload={(row) => void downloadFromHistory(row)}
+          />
         </aside>
       </div>
 
