@@ -23,6 +23,7 @@ export type Database = {
           theme: string
           timezone: string
           updated_at: string
+          user_id: string | null
         }
         Insert: {
           company_logo?: string | null
@@ -32,6 +33,7 @@ export type Database = {
           theme?: string
           timezone?: string
           updated_at?: string
+          user_id?: string | null
         }
         Update: {
           company_logo?: string | null
@@ -41,6 +43,7 @@ export type Database = {
           theme?: string
           timezone?: string
           updated_at?: string
+          user_id?: string | null
         }
         Relationships: []
       }
