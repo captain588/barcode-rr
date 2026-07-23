@@ -253,8 +253,8 @@ export function PdfPreviewDialog({
             <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={download} disabled={!blob}>
               <Download className="h-3.5 w-3.5" /> Download PDF
             </Button>
-            <Button size="sm" className="h-8 gap-1.5" onClick={printPdf} disabled={!blob}>
-              <Printer className="h-3.5 w-3.5" /> Print
+            <Button size="sm" className="h-8 gap-1.5" onClick={printPdf} disabled={!blob || printing}>
+              <Printer className="h-3.5 w-3.5" /> {printing ? "Preparing…" : "Print"}
             </Button>
             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => onOpenChange(false)}>
               <X className="h-4 w-4" />
