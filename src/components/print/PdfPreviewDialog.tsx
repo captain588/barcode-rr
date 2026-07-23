@@ -1,29 +1,26 @@
 // Professional PDF Preview Dialog.
-// Renders the PDF via pdf.js (canvas) instead of an <iframe src="blob:…">.
-// The Lovable preview / many production hosts embed the app inside a
-// sandboxed parent frame; Chrome then blocks child iframes that navigate to
-// blob: PDFs with "This page has been blocked by Chrome". Rendering to
-// <canvas> sidesteps that entirely and works identically in Chrome, Edge,
-// and Firefox.
+//
+// Preview: pdf.js <canvas> (on-screen only — never used for printing).
+// Print:   native VECTOR pipeline. A hidden <iframe> is pointed at the
+//          original Blob URL and iframe.contentWindow.print() is invoked.
+//          The browser hands the ORIGINAL vector PDF to the OS print
+//          subsystem — no pdf.js, no canvas, no rasterization, no DPI /
+//          viewport / devicePixelRatio math. If the sandboxed host blocks
+//          iframe blob navigation, we fall back to opening the Blob URL
+//          in a new tab so the user can print from the browser's native
+//          PDF viewer (still the original vector PDF).
 //
 // The caller MUST pass a pre-built Blob (application/pdf) — jsPDF's
-// `output()` is not idempotent, so producing the Blob multiple times
-// corrupts the stream. Preview, Download, Print, and Open-in-new-tab all
-// reuse the exact same Blob instance.
+// `output()` is not idempotent. Preview, Download, Print, and Open-in-
+// new-tab all reuse the exact same Blob instance.
 
 import { useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
-import * as pdfjsLib from "pdfjs-dist";
-import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PdfJsViewer } from "./PdfJsViewer";
-
-// Ensure worker is registered (idempotent; PdfJsViewer also sets it).
-(pdfjsLib as any).GlobalWorkerOptions.workerPort =
-  (pdfjsLib as any).GlobalWorkerOptions.workerPort || new PdfWorker();
 
 export type PdfPreviewInfo = {
   paperSize: string;
