@@ -230,6 +230,17 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   const total = Math.max(1, totalLabels) * copies;
   const pages = Math.ceil(total / perPage);
 
+  // Printer calibration is applied exactly once, here, to the final label
+  // origin — after the Label Sheet Master grid formula has produced the
+  // absolute (x0, y0) for each cell. Base sheet geometry, template object
+  // coordinates, and barcode positions are never modified.
+  const rawScale = Number(input.calibration?.scale);
+  const cal: PdfCalibration = {
+    hOffsetMm: Number(input.calibration?.hOffsetMm) || 0,
+    vOffsetMm: Number(input.calibration?.vOffsetMm) || 0,
+    scale: Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1,
+  };
+
   let drawn = 0;
   for (let p = 0; p < pages; p++) {
     if (p > 0) doc.addPage([paperW, paperH], chosenOrientation);
@@ -239,7 +250,12 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
         // uses X = leftMargin + col * (labelWidth + hGap) and Y = topMargin + row * (labelHeight + vGap).
         // Objects are then drawn at their saved designer coordinates relative to this label origin.
         const { x: x0, y: y0 } = getLabelPosition(geometry, r, c);
-        drawLabel(doc, x0, y0, tplW, tplH, objects, product);
+        // Calibration pipeline: scale the grid-derived origin, then apply
+        // the printer's H/V offset. Applied exactly once, only to the label
+        // origin — template coordinates and barcode positions are untouched.
+        const xCal = x0 * cal.scale + cal.hOffsetMm;
+        const yCal = y0 * cal.scale + cal.vOffsetMm;
+        drawLabel(doc, xCal, yCal, tplW, tplH, objects, product);
         drawn++;
       }
     }
@@ -252,10 +268,9 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   }
 
 
-  // Autorotate hint (metadata only; PDF page orientation already chosen above).
+  // Autorotate / fitPage hints are metadata only; page orientation already chosen above.
   void settings.autoRotate;
   void settings.fitPage;
-  void input.calibration;
 
   return doc;
 }
