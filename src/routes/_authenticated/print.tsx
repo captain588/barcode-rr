@@ -47,6 +47,10 @@ import {
   type PrinterRow,
 } from "@/components/print/PrinterManagerDialog";
 import { CalibrationWizard } from "@/components/print/CalibrationWizard";
+import {
+  PrintHistoryPanel,
+  type PrintHistoryRow,
+} from "@/components/print/PrintHistoryPanel";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import type { DesignObject } from "@/components/designer/types";
