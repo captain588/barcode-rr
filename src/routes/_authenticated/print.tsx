@@ -51,7 +51,9 @@ import {
   PrintHistoryPanel,
   type PrintHistoryRow,
 } from "@/components/print/PrintHistoryPanel";
+import { BatchPrintingPanel } from "@/components/print/BatchPrintingPanel";
 import { Checkbox } from "@/components/ui/checkbox";
+
 
 import type { DesignObject } from "@/components/designer/types";
 import { useProductBinding, type BoundProduct } from "@/components/designer/productBinding";
