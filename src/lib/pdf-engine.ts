@@ -148,10 +148,26 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   });
 
   const [tplW, tplH] = orientedTemplate(template);
-  const pitchX = Number(sheet.label_width_mm) + Number(sheet.h_gap_mm);
-  const pitchY = Number(sheet.label_height_mm) + Number(sheet.v_gap_mm);
-  const offX = Math.max(0, (Number(sheet.label_width_mm) - tplW) / 2);
-  const offY = Math.max(0, (Number(sheet.label_height_mm) - tplH) / 2);
+
+  // Absolute-origin grid geometry. Every cell is computed independently from
+  // the page origin using the stored sheet dimensions — never relative to the
+  // previous cell — so there is zero cumulative X/Y drift across rows and
+  // columns. Formula (per label sheet spec):
+  //   X(col) = leftMargin + col * pitchX
+  //   Y(row) = topMargin  + row * pitchY
+  // where pitch = label size + gap between labels.
+  const leftMargin = Number(sheet.left_margin_mm);
+  const topMargin  = Number(sheet.top_margin_mm);
+  const labelW     = Number(sheet.label_width_mm);
+  const labelH     = Number(sheet.label_height_mm);
+  const hGap       = Number(sheet.h_gap_mm);
+  const vGap       = Number(sheet.v_gap_mm);
+  const pitchX     = labelW + hGap;
+  const pitchY     = labelH + vGap;
+  // Per-cell centering of the template inside the physical label cell.
+  // Applied independently to every cell (constant value, no accumulation).
+  const centerX = Math.max(0, (labelW - tplW) / 2);
+  const centerY = Math.max(0, (labelH - tplH) / 2);
 
   const perPage = sheet.rows * sheet.columns;
   const copies = Math.max(1, Math.floor(settings.copies || 1));
@@ -163,17 +179,19 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   let contentScale = calibration.scale;
   if (settings.fitPage) {
     const gridW =
-      Number(sheet.left_margin_mm) * 2 + sheet.columns * Number(sheet.label_width_mm) +
-      (sheet.columns - 1) * Number(sheet.h_gap_mm);
+      leftMargin * 2 + sheet.columns * labelW + (sheet.columns - 1) * hGap;
     const gridH =
-      Number(sheet.top_margin_mm) * 2 + sheet.rows * Number(sheet.label_height_mm) +
-      (sheet.rows - 1) * Number(sheet.v_gap_mm);
+      topMargin * 2 + sheet.rows * labelH + (sheet.rows - 1) * vGap;
     const fit = Math.min(paperW / gridW, paperH / gridH);
     contentScale = contentScale * Math.min(1, fit);
   }
 
   const hasTransform =
     contentScale !== 1 || calibration.hOffsetMm !== 0 || calibration.vOffsetMm !== 0;
+
+  // Round to 3 decimals (1 micron) to defeat any theoretical FP accumulation
+  // in the multiply — physical printers cannot resolve sub-micron positioning.
+  const snap = (v: number) => Math.round(v * 1000) / 1000;
 
   let drawn = 0;
   for (let p = 0; p < pages; p++) {
@@ -190,8 +208,9 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     }
     for (let r = 0; r < sheet.rows && drawn < total; r++) {
       for (let c = 0; c < sheet.columns && drawn < total; c++) {
-        const x0 = Number(sheet.left_margin_mm) + c * pitchX + offX;
-        const y0 = Number(sheet.top_margin_mm) + r * pitchY + offY;
+        // Absolute position from page origin — independent of any other cell.
+        const x0 = snap(leftMargin + c * pitchX + centerX);
+        const y0 = snap(topMargin  + r * pitchY + centerY);
         drawLabel(doc, x0, y0, tplW, tplH, objects, product);
         drawn++;
       }
