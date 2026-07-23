@@ -11,13 +11,19 @@
 // corrupts the stream. Preview, Download, Print, and Open-in-new-tab all
 // reuse the exact same Blob instance.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
+import * as pdfjsLib from "pdfjs-dist";
+import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PdfJsViewer } from "./PdfJsViewer";
+
+// Ensure worker is registered (idempotent; PdfJsViewer also sets it).
+(pdfjsLib as any).GlobalWorkerOptions.workerPort =
+  (pdfjsLib as any).GlobalWorkerOptions.workerPort || new PdfWorker();
 
 export type PdfPreviewInfo = {
   paperSize: string;
@@ -60,7 +66,7 @@ export function PdfPreviewDialog({
   debug?: PdfDebugInfo | null;
 }) {
   const [zoom, setZoom] = useState<string>("page-fit");
-  const printFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const [printing, setPrinting] = useState(false);
 
   const blobUrl = useMemo(() => {
     if (!blob) return "";
@@ -91,49 +97,105 @@ export function PdfPreviewDialog({
     window.open(blobUrl, "_blank", "noopener,noreferrer");
   }
 
-  // Print via a hidden off-screen iframe pointed at the blob URL. Some
-  // sandboxed hosts still block this — in that case the user can Download
-  // or Open-in-new-tab and print from the browser's native viewer.
-  function printPdf() {
-    if (!blobUrl) return;
-    try {
-      let frame = printFrameRef.current;
-      if (!frame) {
-        frame = document.createElement("iframe");
-        frame.style.position = "fixed";
-        frame.style.right = "0";
-        frame.style.bottom = "0";
-        frame.style.width = "0";
-        frame.style.height = "0";
-        frame.style.border = "0";
-        document.body.appendChild(frame);
-        printFrameRef.current = frame;
-      }
-      frame.onload = () => {
-        try {
-          frame!.contentWindow?.focus();
-          frame!.contentWindow?.print();
-        } catch (e) {
-          console.error("print failed", e);
-          openInNewTab();
+  // Print via pdf.js: render every page to a hidden <canvas> container in
+  // the current document and call window.print(). A print-only stylesheet
+  // hides the app and shows only those canvases at physical page size.
+  // This avoids iframe/blob-URL navigation, which many Chromium hosts and
+  // ad-blockers block with ERR_BLOCKED_BY_CLIENT / "blocked by Chrome".
+  async function printPdf() {
+    if (!blob) return;
+    setPrinting(true);
+    // Remove any prior print root.
+    document.getElementById("__pdf_print_root__")?.remove();
+    document.getElementById("__pdf_print_style__")?.remove();
+
+    const root = document.createElement("div");
+    root.id = "__pdf_print_root__";
+    document.body.appendChild(root);
+
+    const style = document.createElement("style");
+    style.id = "__pdf_print_style__";
+    style.textContent = `
+      #__pdf_print_root__ { position: fixed; left: -10000px; top: 0; }
+      @media print {
+        body > *:not(#__pdf_print_root__) { display: none !important; }
+        html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+        #__pdf_print_root__ { position: static !important; left: 0 !important; }
+        #__pdf_print_root__ .pdf-print-page {
+          display: block;
+          page-break-after: always;
+          break-after: page;
+          margin: 0;
+          padding: 0;
         }
+        #__pdf_print_root__ .pdf-print-page:last-child {
+          page-break-after: auto;
+          break-after: auto;
+        }
+        @page { margin: 0; }
+      }
+    `;
+    document.head.appendChild(style);
+
+    let pdf: any = null;
+    try {
+      const buf = await blob.arrayBuffer();
+      pdf = await (pdfjsLib as any).getDocument({ data: buf }).promise;
+
+      // Render at 300 DPI equivalent. PDF.js uses 72 DPI at scale=1.
+      const scale = 300 / 72;
+
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n);
+        const viewport = page.getViewport({ scale });
+        const viewport1 = page.getViewport({ scale: 1 });
+        // Physical page size in inches (1pt = 1/72in).
+        const widthIn = viewport1.width / 72;
+        const heightIn = viewport1.height / 72;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        canvas.className = "pdf-print-page";
+        canvas.style.width = `${widthIn}in`;
+        canvas.style.height = `${heightIn}in`;
+        canvas.style.display = "block";
+        const ctx = canvas.getContext("2d");
+        if (!ctx) continue;
+        root.appendChild(canvas);
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      }
+
+      // Give layout a tick, then print.
+      await new Promise((r) => setTimeout(r, 50));
+
+      const cleanup = () => {
+        window.removeEventListener("afterprint", cleanup);
+        document.getElementById("__pdf_print_root__")?.remove();
+        document.getElementById("__pdf_print_style__")?.remove();
+        try { pdf?.destroy?.(); } catch {}
+        setPrinting(false);
       };
-      frame.src = blobUrl;
+      window.addEventListener("afterprint", cleanup);
+      // Safety fallback in case afterprint doesn't fire.
+      setTimeout(() => {
+        if (document.getElementById("__pdf_print_root__")) cleanup();
+      }, 60_000);
+
+      window.focus();
+      window.print();
     } catch (e) {
-      console.error(e);
+      console.error("print failed", e);
+      document.getElementById("__pdf_print_root__")?.remove();
+      document.getElementById("__pdf_print_style__")?.remove();
+      try { pdf?.destroy?.(); } catch {}
+      setPrinting(false);
+      // Last-resort fallback: open in a new tab so the user can print from
+      // the browser's native viewer.
       openInNewTab();
     }
   }
 
-  // Clean up print iframe on unmount.
-  useEffect(() => {
-    return () => {
-      if (printFrameRef.current) {
-        printFrameRef.current.remove();
-        printFrameRef.current = null;
-      }
-    };
-  }, []);
 
 
   return (
@@ -191,8 +253,8 @@ export function PdfPreviewDialog({
             <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={download} disabled={!blob}>
               <Download className="h-3.5 w-3.5" /> Download PDF
             </Button>
-            <Button size="sm" className="h-8 gap-1.5" onClick={printPdf} disabled={!blob}>
-              <Printer className="h-3.5 w-3.5" /> Print
+            <Button size="sm" className="h-8 gap-1.5" onClick={printPdf} disabled={!blob || printing}>
+              <Printer className="h-3.5 w-3.5" /> {printing ? "Preparing…" : "Print"}
             </Button>
             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => onOpenChange(false)}>
               <X className="h-4 w-4" />
