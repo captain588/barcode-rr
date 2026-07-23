@@ -11,7 +11,7 @@
 // corrupts the stream. Preview, Download, Print, and Open-in-new-tab all
 // reuse the exact same Blob instance.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
