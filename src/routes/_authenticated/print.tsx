@@ -710,7 +710,15 @@ function PrintWorkspace() {
         productName: product.model_name,
         totalLabels: totalLabelsHist,
         calibration: row.calibration_reference ?? undefined,
-        settings: row.print_settings ?? undefined,
+        settings: row.print_settings
+          ? {
+              copies: row.print_settings.copies ?? 1,
+              autoRotate: row.print_settings.autoRotate ?? true,
+              orientation: row.print_settings.orientation ?? "auto",
+              fitPage: row.print_settings.fitPage ?? false,
+              collate: row.print_settings.collate ?? true,
+            }
+          : undefined,
       });
       const rawBlob = doc.output("blob") as Blob;
       const blob =
