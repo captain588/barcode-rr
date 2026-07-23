@@ -182,6 +182,123 @@ export type Database = {
           },
         ]
       }
+      print_history: {
+        Row: {
+          calibration_reference: Json | null
+          copies: number
+          created_at: string
+          id: string
+          label_sheet_id: string | null
+          labels_per_product: number
+          labels_printed: number
+          message: string | null
+          pdf_byte_size: number | null
+          pdf_reference: string | null
+          print_job_id: string
+          print_settings: Json | null
+          printed_by: string | null
+          printer_id: string | null
+          printer_name: string | null
+          printer_profile_id: string | null
+          product_code: string | null
+          product_id: string | null
+          product_name: string | null
+          sheet_name: string | null
+          status: string
+          template_id: string | null
+          template_name: string | null
+          user_id: string
+        }
+        Insert: {
+          calibration_reference?: Json | null
+          copies?: number
+          created_at?: string
+          id?: string
+          label_sheet_id?: string | null
+          labels_per_product?: number
+          labels_printed?: number
+          message?: string | null
+          pdf_byte_size?: number | null
+          pdf_reference?: string | null
+          print_job_id: string
+          print_settings?: Json | null
+          printed_by?: string | null
+          printer_id?: string | null
+          printer_name?: string | null
+          printer_profile_id?: string | null
+          product_code?: string | null
+          product_id?: string | null
+          product_name?: string | null
+          sheet_name?: string | null
+          status?: string
+          template_id?: string | null
+          template_name?: string | null
+          user_id: string
+        }
+        Update: {
+          calibration_reference?: Json | null
+          copies?: number
+          created_at?: string
+          id?: string
+          label_sheet_id?: string | null
+          labels_per_product?: number
+          labels_printed?: number
+          message?: string | null
+          pdf_byte_size?: number | null
+          pdf_reference?: string | null
+          print_job_id?: string
+          print_settings?: Json | null
+          printed_by?: string | null
+          printer_id?: string | null
+          printer_name?: string | null
+          printer_profile_id?: string | null
+          product_code?: string | null
+          product_id?: string | null
+          product_name?: string | null
+          sheet_name?: string | null
+          status?: string
+          template_id?: string | null
+          template_name?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "print_history_label_sheet_id_fkey"
+            columns: ["label_sheet_id"]
+            isOneToOne: false
+            referencedRelation: "label_sheets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "print_history_printer_id_fkey"
+            columns: ["printer_id"]
+            isOneToOne: false
+            referencedRelation: "printers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "print_history_printer_profile_id_fkey"
+            columns: ["printer_profile_id"]
+            isOneToOne: false
+            referencedRelation: "print_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "print_history_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "print_history_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "label_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       print_profiles: {
         Row: {
           created_at: string
