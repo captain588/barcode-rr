@@ -1236,8 +1236,12 @@ function PrintWorkspace() {
             onView={(row) => void reprintFromHistory(row)}
             onDownload={(row) => void downloadFromHistory(row)}
           />
+
+          {/* Batch Printing (Build 07D) — collapsible, below Print Queue */}
+          <BatchPrintingPanel activePrinter={activePrinter} />
         </aside>
       </div>
+
 
       {/* Profile dialog */}
       {selected && (
