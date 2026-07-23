@@ -13,11 +13,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, ExternalLink, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
+import * as pdfjsLib from "pdfjs-dist";
+import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PdfJsViewer } from "./PdfJsViewer";
+
+// Ensure worker is registered (idempotent; PdfJsViewer also sets it).
+(pdfjsLib as any).GlobalWorkerOptions.workerPort =
+  (pdfjsLib as any).GlobalWorkerOptions.workerPort || new PdfWorker();
 
 export type PdfPreviewInfo = {
   paperSize: string;
