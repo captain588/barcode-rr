@@ -76,6 +76,87 @@ export type PdfInputs = {
 
 export type PdfValidation = { ok: boolean; message: string };
 
+type SheetPositioningGeometry = Readonly<{
+  paperW: number;
+  paperH: number;
+  rows: number;
+  columns: number;
+  labelW: number;
+  labelH: number;
+  hGap: number;
+  vGap: number;
+  leftMargin: number;
+  topMargin: number;
+  pitchX: number;
+  pitchY: number;
+}>;
+
+type LabelPosition = Readonly<{ x: number; y: number }>;
+
+function buildSheetPositioningGeometry(sheet: PdfSheet): SheetPositioningGeometry {
+  const geometry = {
+    paperW: Number(sheet.paper_width_mm),
+    paperH: Number(sheet.paper_height_mm),
+    rows: Number(sheet.rows),
+    columns: Number(sheet.columns),
+    labelW: Number(sheet.label_width_mm),
+    labelH: Number(sheet.label_height_mm),
+    hGap: Number(sheet.h_gap_mm),
+    vGap: Number(sheet.v_gap_mm),
+    leftMargin: Number(sheet.left_margin_mm),
+    topMargin: Number(sheet.top_margin_mm),
+    pitchX: Number(sheet.label_width_mm) + Number(sheet.h_gap_mm),
+    pitchY: Number(sheet.label_height_mm) + Number(sheet.v_gap_mm),
+  } as const;
+
+  for (const [name, value] of Object.entries(geometry)) {
+    if (!Number.isFinite(value)) {
+      throw new Error(`Label sheet geometry is invalid: ${name} must be a finite number.`);
+    }
+  }
+  if (geometry.rows <= 0 || geometry.columns <= 0) {
+    throw new Error("Label sheet geometry is invalid: rows and columns must be greater than zero.");
+  }
+  if (geometry.labelW <= 0 || geometry.labelH <= 0) {
+    throw new Error("Label sheet geometry is invalid: label width and height must be greater than zero.");
+  }
+
+  return Object.freeze(geometry);
+}
+
+function getLabelPosition(geometry: SheetPositioningGeometry, row: number, col: number): LabelPosition {
+  return Object.freeze({
+    x: geometry.leftMargin + col * geometry.pitchX,
+    y: geometry.topMargin + row * geometry.pitchY,
+  });
+}
+
+function validateLabelPositioningGeometry(geometry: SheetPositioningGeometry): void {
+  const assertClose = (actual: number, expected: number, label: string): void => {
+    if (Math.abs(actual - expected) > 1e-9) {
+      throw new Error(
+        `Grid geometry validation failed at ${label}: expected ${expected}, got ${actual}.`,
+      );
+    }
+  };
+
+  const sampleIndexes = Array.from(
+    new Set([
+      0,
+      Math.floor((geometry.rows * geometry.columns - 1) / 2),
+      geometry.rows * geometry.columns - 1,
+    ]),
+  );
+
+  for (const index of sampleIndexes) {
+    const row = Math.floor(index / geometry.columns);
+    const col = index % geometry.columns;
+    const position = getLabelPosition(geometry, row, col);
+    assertClose(position.x, geometry.leftMargin + col * geometry.pitchX, `label ${index + 1} X`);
+    assertClose(position.y, geometry.topMargin + row * geometry.pitchY, `label ${index + 1} Y`);
+  }
+}
+
 export function validatePdfInputs(input: PdfInputs): PdfValidation {
   const { template, sheet, objects, totalLabels } = input;
   if (!template) return { ok: false, message: "Template missing." };
@@ -116,17 +197,8 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     collate: true,
     ...(input.settings || {}),
   };
-  const calibration: PdfCalibration = {
-    hOffsetMm: 0,
-    vOffsetMm: 0,
-    scale: 1,
-    ...(input.calibration || {}),
-  };
-
-  const pageOriginX = 0;
-  const pageOriginY = 0;
-  const paperW = Number(sheet.paper_width_mm);
-  const paperH = Number(sheet.paper_height_mm);
+  const geometry = buildSheetPositioningGeometry(sheet);
+  const { paperW, paperH } = geometry;
   const paperOrientation: "portrait" | "landscape" =
     paperW > paperH ? "landscape" : "portrait";
   const chosenOrientation: "portrait" | "landscape" =
@@ -151,119 +223,26 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
 
   const [tplW, tplH] = orientedTemplate(template);
 
-  // Absolute-origin grid geometry. Every cell is computed independently from
-  // the page origin using the stored sheet dimensions — never relative to the
-  // previous cell — so there is zero cumulative X/Y drift across rows and
-  // columns. Formula (per label sheet spec):
-  //   X(col) = leftMargin + col * pitchX
-  //   Y(row) = topMargin  + row * pitchY
-  // where pitch = label size + gap between labels.
-  //
-  // All inputs are coerced to Number ONCE up front so downstream math uses
-  // IEEE-754 doubles directly (no string concatenation, no per-iteration
-  // parsing). Values are used at full double precision — no intermediate
-  // rounding, no snapping — so the last label's position is computed with
-  // exactly the same accuracy as the first label's.
-  const leftMargin = Number(sheet.left_margin_mm);
-  const topMargin  = Number(sheet.top_margin_mm);
-  const labelW     = Number(sheet.label_width_mm);
-  const labelH     = Number(sheet.label_height_mm);
-  const hGap       = Number(sheet.h_gap_mm);
-  const vGap       = Number(sheet.v_gap_mm);
-  const pitchX     = labelW + hGap;
-  const pitchY     = labelH + vGap;
-  // Per-cell centering of the template inside the physical label cell.
-  // Applied independently to every cell (constant value, no accumulation).
-  const centerX = Math.max(0, (labelW - tplW) / 2);
-  const centerY = Math.max(0, (labelH - tplH) / 2);
+  validateLabelPositioningGeometry(geometry);
 
-  // Physical label origin for any (row, col). The label origin is separate
-  // from object/template centering so barcode/text dimensions can never affect
-  // the next label's placement.
-  const labelOrigin = (row: number, col: number): { x: number; y: number } => ({
-    x: pageOriginX + leftMargin + col * pitchX,
-    y: pageOriginY + topMargin + row * pitchY,
-  });
-
-  const labelDrawOrigin = (row: number, col: number): { x: number; y: number } => {
-    const origin = labelOrigin(row, col);
-    return {
-      x: origin.x + centerX,
-      y: origin.y + centerY,
-    };
-  };
-
-  // Pre-flight geometry self-validation. Compute requested columns and rows
-  // directly from page origin and verify each spacing delta matches only the
-  // stored sheet pitch. No previous label, barcode width, text width, or render
-  // position participates in the calculation.
-  const rowsN = Number(sheet.rows);
-  const colsN = Number(sheet.columns);
-  const assertClose = (actual: number, expected: number, label: string): void => {
-    if (Math.abs(actual - expected) > 1e-9) {
-      throw new Error(
-        `Grid geometry validation failed at ${label}: expected ${expected}, got ${actual}.`,
-      );
-    }
-  };
-  const checkedColumns = [0, 4, 9, 12].filter((col) => col >= 0 && col < colsN);
-  const checkedRows = Array.from(
-    new Set([0, Math.floor((rowsN - 1) / 2), rowsN - 1].filter((row) => row >= 0 && row < rowsN)),
-  );
-  for (const col of checkedColumns) {
-    const origin = labelOrigin(0, col);
-    assertClose(origin.x, pageOriginX + leftMargin + col * pitchX, `column ${col + 1} X`);
-    assertClose(origin.x - labelOrigin(0, 0).x, col * pitchX, `column ${col + 1} pitch`);
-  }
-  for (const row of checkedRows) {
-    const origin = labelOrigin(row, 0);
-    assertClose(origin.y, pageOriginY + topMargin + row * pitchY, `row ${row + 1} Y`);
-    assertClose(origin.y - labelOrigin(0, 0).y, row * pitchY, `row ${row + 1} pitch`);
-  }
-
-  const perPage = rowsN * colsN;
+  const perPage = geometry.rows * geometry.columns;
   const copies = Math.max(1, Math.floor(settings.copies || 1));
   const total = Math.max(1, totalLabels) * copies;
   const pages = Math.ceil(total / perPage);
 
-  // If "fit page" is requested, compute a uniform scale so the full grid
-  // rectangle fits the paper. Multiplied by calibration.scale.
-  let contentScale = calibration.scale;
-  if (settings.fitPage) {
-    const gridW =
-      leftMargin * 2 + colsN * labelW + (colsN - 1) * hGap;
-    const gridH =
-      topMargin * 2 + rowsN * labelH + (rowsN - 1) * vGap;
-    const fit = Math.min(paperW / gridW, paperH / gridH);
-    contentScale = contentScale * Math.min(1, fit);
-  }
-
-  const hasTransform =
-    contentScale !== 1 || calibration.hOffsetMm !== 0 || calibration.vOffsetMm !== 0;
-
   let drawn = 0;
   for (let p = 0; p < pages; p++) {
     if (p > 0) doc.addPage([paperW, paperH], chosenOrientation);
-    if (hasTransform) {
-      doc.saveGraphicsState();
-      const s = contentScale;
-      const M = new (doc as any).Matrix(
-        s, 0, 0, s,
-        calibration.hOffsetMm,
-        calibration.vOffsetMm,
-      );
-      (doc as any).setCurrentTransformationMatrix(M);
-    }
-    for (let r = 0; r < rowsN && drawn < total; r++) {
-      for (let c = 0; c < colsN && drawn < total; c++) {
-        // Absolute position from page origin — computed independently, at
-        // full double precision, with no reference to any previous cell.
-        const { x: x0, y: y0 } = labelDrawOrigin(r, c);
+    for (let r = 0; r < geometry.rows && drawn < total; r++) {
+      for (let c = 0; c < geometry.columns && drawn < total; c++) {
+        // The Sheet Master is the only positioning source of truth. Every label
+        // uses X = leftMargin + col * (labelWidth + hGap) and Y = topMargin + row * (labelHeight + vGap).
+        // Objects are then drawn at their saved designer coordinates relative to this label origin.
+        const { x: x0, y: y0 } = getLabelPosition(geometry, r, c);
         drawLabel(doc, x0, y0, tplW, tplH, objects, product);
         drawn++;
       }
     }
-    if (hasTransform) doc.restoreGraphicsState();
   }
 
   if (drawn !== total) {
@@ -275,6 +254,8 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
 
   // Autorotate hint (metadata only; PDF page orientation already chosen above).
   void settings.autoRotate;
+  void settings.fitPage;
+  void input.calibration;
 
   return doc;
 }
