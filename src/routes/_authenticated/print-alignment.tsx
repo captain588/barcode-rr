@@ -807,15 +807,21 @@ function SelectionEditor({
 // ---------------- Sheet canvas with rulers ----------------
 
 function SheetCanvas({
-  sheet, zoom, state, selection, snap, onSelect, onDragLabel,
+  sheet, zoom, state, selection, mode, hover, snap,
+  onHover, onSelectCell, onSelectRow, onSelectCol, onDragCell,
 }: {
   sheet: SheetRow;
   zoom: number;
   state: ProfileState;
   selection: Selection;
+  mode: "sheet" | "row" | "col" | "label";
+  hover: { r: number; c: number } | null;
   snap: number;
-  onSelect: (s: Selection) => void;
-  onDragLabel: (r: number, c: number, dx: number, dy: number) => void;
+  onHover: (h: { r: number; c: number } | null) => void;
+  onSelectCell: (r: number, c: number) => void;
+  onSelectRow: (r: number) => void;
+  onSelectCol: (c: number) => void;
+  onDragCell: (r: number, c: number, dx: number, dy: number) => void;
 }) {
   const basePxPerMm = 2.5;
   const pxPerMm = basePxPerMm * zoom;
