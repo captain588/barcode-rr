@@ -872,7 +872,7 @@ function SheetCanvas({
               return (
                 <button
                   key={c}
-                  onClick={() => onSelect({ kind: "col", c })}
+                  onClick={() => onSelectCol(c)}
                   className={cn("absolute text-[10px] font-semibold rounded-sm border border-transparent", active)}
                   style={{ left: x, width: w, top: 0, height: 18, pointerEvents: "auto" }}
                 >
@@ -894,7 +894,7 @@ function SheetCanvas({
               return (
                 <button
                   key={r}
-                  onClick={() => onSelect({ kind: "row", r })}
+                  onClick={() => onSelectRow(r)}
                   className={cn("absolute text-[10px] font-semibold rounded-sm text-right pr-1", active)}
                   style={{ top: y, height: h, right: 0, width: 20, lineHeight: `${h}px`, pointerEvents: "auto" }}
                 >
@@ -917,7 +917,11 @@ function SheetCanvas({
                 "linear-gradient(to right, rgba(0,0,0,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.04) 1px, transparent 1px)",
               backgroundSize: `${5 * pxPerMm}px ${5 * pxPerMm}px`,
             }}
-            onClick={(e) => { if (e.target === e.currentTarget) onSelect(null); }}
+            onClick={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (mode === "sheet") onSelectCell(0, 0);
+            }}
+            onMouseLeave={() => onHover(null)}
           >
             {Array.from({ length: sheet.rows }).map((_, r) =>
               Array.from({ length: sheet.columns }).map((_, c) => {
@@ -932,13 +936,19 @@ function SheetCanvas({
                 const rowSel = selection?.kind === "row" && selection.r === r;
                 const colSel = selection?.kind === "col" && selection.c === c;
                 const lblSel = selection?.kind === "label" && selection.r === r && selection.c === c;
+                const rowHover = mode === "row" && hover?.r === r && !rowSel;
+                const colHover = mode === "col" && hover?.c === c && !colSel;
+                const sheetHover = mode === "sheet" && !sheetSelected && !!hover;
                 const hasLabelOff = !isZero(lblO);
 
                 let ring = "border-slate-400/70 bg-white hover:bg-slate-50";
                 if (lblSel) ring = "border-red-500 bg-red-100/60 ring-2 ring-red-400";
-                else if (rowSel) ring = "border-green-500 bg-green-50";
-                else if (colSel) ring = "border-orange-500 bg-orange-50";
-                else if (sheetSelected) ring = "border-blue-400 bg-blue-50/40";
+                else if (rowSel) ring = "border-green-500 bg-green-50 ring-1 ring-green-400";
+                else if (colSel) ring = "border-orange-500 bg-orange-50 ring-1 ring-orange-400";
+                else if (sheetSelected) ring = "border-blue-400 bg-blue-50/60 ring-1 ring-blue-300";
+                else if (rowHover) ring = "border-green-400 bg-green-50/60";
+                else if (colHover) ring = "border-orange-400 bg-orange-50/60";
+                else if (sheetHover) ring = "border-blue-300 bg-blue-50/40";
                 else if (hasLabelOff) ring = "border-amber-500 bg-amber-50/70";
 
                 return (
@@ -953,14 +963,16 @@ function SheetCanvas({
                     ringClass={ring}
                     labelOffset={lblO}
                     totOffset={{ x: totX, y: totY }}
-                    onSelect={() => onSelect({ kind: "label", r, c })}
-                    onDrag={(dx, dy) => onDragLabel(r, c, dx, dy)}
+                    onHover={(inside) => onHover(inside ? { r, c } : null)}
+                    onSelect={() => onSelectCell(r, c)}
+                    onDrag={(dx, dy) => onDragCell(r, c, dx, dy)}
                     snap={snap}
                   />
                 );
               }),
             )}
           </div>
+
         </div>
       </div>
     </div>
