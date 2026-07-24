@@ -713,6 +713,7 @@ function PrintWorkspace() {
       setPdfOpen(true);
       await new Promise((r) => setTimeout(r, 0));
 
+      const cellOffsets = await loadCellOffsets(row.printer_id, sheet.id);
       const doc = generateLabelSheetPdf({
         template,
         sheet,
@@ -721,6 +722,8 @@ function PrintWorkspace() {
         productName: product.model_name,
         totalLabels: totalLabelsHist,
         calibration: row.calibration_reference ?? undefined,
+        cellOffsets,
+
         settings: row.print_settings
           ? {
               copies: row.print_settings.copies ?? 1,
