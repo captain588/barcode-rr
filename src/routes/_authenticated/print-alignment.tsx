@@ -1025,7 +1025,7 @@ function Ruler({
 // ---------------- Draggable label ----------------
 
 function DraggableLabel({
-  r, c, x, y, w, h, pxPerMm, ringClass, labelOffset, totOffset, onSelect, onDrag, snap,
+  r, c, x, y, w, h, pxPerMm, ringClass, labelOffset, totOffset, onSelect, onDrag, onHover, snap,
 }: {
   r: number; c: number; x: number; y: number; w: number; h: number; pxPerMm: number;
   ringClass: string;
@@ -1033,6 +1033,7 @@ function DraggableLabel({
   totOffset: XY;
   onSelect: () => void;
   onDrag: (dxMm: number, dyMm: number) => void;
+  onHover?: (inside: boolean) => void;
   snap: number;
 }) {
   const dragRef = useRef<{ x: number; y: number; accX: number; accY: number } | null>(null);
