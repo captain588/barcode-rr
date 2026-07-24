@@ -493,6 +493,7 @@ function PrintWorkspace() {
             }
           : undefined,
         cellOffsets,
+        hardwareOffset,
 
         settings: {
           copies: settingsCopies,
