@@ -113,7 +113,9 @@ function PrintAlignmentEditor() {
   const [history, setHistory] = useState<ProfileState[]>([]);
   const [future, setFuture] = useState<ProfileState[]>([]);
 
+  const [mode, setMode] = useState<"sheet" | "row" | "col" | "label">("label");
   const [selection, setSelection] = useState<Selection>(null);
+  const [hover, setHover] = useState<{ r: number; c: number } | null>(null);
   const [clipboard, setClipboard] = useState<Clipboard>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [snap, setSnap] = useState<number>(0.1);
@@ -588,6 +590,41 @@ function PrintAlignmentEditor() {
 
           <Separator />
 
+          {/* Selection mode */}
+          <div className="space-y-1">
+            <Label className="text-xs">Selection Mode</Label>
+            <div className="grid grid-cols-4 gap-1 rounded-md border p-0.5 bg-slate-50">
+              {([
+                ["sheet", "Sheet", "text-blue-700"],
+                ["row", "Row", "text-green-700"],
+                ["col", "Column", "text-orange-700"],
+                ["label", "Label", "text-red-700"],
+              ] as const).map(([m, lbl, tone]) => (
+                <button
+                  key={m}
+                  onClick={() => {
+                    setMode(m);
+                    setSelection(m === "sheet" ? { kind: "sheet" } : null);
+                  }}
+                  className={cn(
+                    "text-[11px] font-semibold rounded px-1 py-1 transition",
+                    mode === m ? `bg-white shadow-sm ${tone}` : "text-slate-500 hover:text-slate-800",
+                  )}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <div className="text-[10px] text-muted-foreground">
+              {mode === "sheet" && "Click anywhere → whole sheet."}
+              {mode === "row" && "Hover a row → highlight. Click → select row."}
+              {mode === "col" && "Hover a column → highlight. Click → select column."}
+              {mode === "label" && "Click a single label."}
+            </div>
+          </div>
+
+          <Separator />
+
           {/* Selection block */}
           <SelectionEditor
             selection={selection}
@@ -595,10 +632,11 @@ function PrintAlignmentEditor() {
             onChange={setSelectedOffset}
             snap={snap}
             onNudge={nudgeSelected}
-            onSelectSheet={() => setSelection({ kind: "sheet" })}
+            onSelectSheet={() => { setMode("sheet"); setSelection({ kind: "sheet" }); }}
           />
 
           <Separator />
+
 
           {/* Copy / Paste + Reset */}
           <div className="space-y-2">
@@ -640,19 +678,45 @@ function PrintAlignmentEditor() {
               zoom={zoom}
               state={state}
               selection={selection}
+              mode={mode}
+              hover={hover}
               snap={snap}
-              onSelect={setSelection}
-              onDragLabel={(r, c, dx, dy) => {
-                const cur = state.labels[cellKey(r, c)] ?? ZERO;
-                const nx = snap > 0 ? snapVal(cur.x + dx, snap) : cur.x + dx;
-                const ny = snap > 0 ? snapVal(cur.y + dy, snap) : cur.y + dy;
-                setLabelOffset(r, c, { x: nx, y: ny });
+              onHover={setHover}
+              onSelectCell={(r, c) => {
+                if (mode === "sheet") setSelection({ kind: "sheet" });
+                else if (mode === "row") setSelection({ kind: "row", r });
+                else if (mode === "col") setSelection({ kind: "col", c });
+                else setSelection({ kind: "label", r, c });
+              }}
+              onSelectRow={(r) => { setMode("row"); setSelection({ kind: "row", r }); }}
+              onSelectCol={(c) => { setMode("col"); setSelection({ kind: "col", c }); }}
+              onDragCell={(r, c, dx, dy) => {
+                // Route drag to whichever level the current selection represents.
+                // Default to the current mode when nothing is selected yet.
+                const kind = selection?.kind ?? mode;
+                const applySnap = (n: number) => (snap > 0 ? snapVal(n, snap) : n);
+                if (kind === "sheet") {
+                  const cur = state.sheet;
+                  setSheetOffset({ x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                } else if (kind === "row") {
+                  const rr = selection?.kind === "row" ? selection.r : r;
+                  const cur = state.rows[rr] ?? ZERO;
+                  setRowOffset(rr, { x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                } else if (kind === "col") {
+                  const cc = selection?.kind === "col" ? selection.c : c;
+                  const cur = state.cols[cc] ?? ZERO;
+                  setColOffset(cc, { x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                } else {
+                  const cur = state.labels[cellKey(r, c)] ?? ZERO;
+                  setLabelOffset(r, c, { x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                }
               }}
             />
           ) : (
             <div className="text-sm text-muted-foreground">Select a label sheet to begin.</div>
           )}
         </div>
+
       </div>
 
       <ProfileDialog
@@ -743,15 +807,21 @@ function SelectionEditor({
 // ---------------- Sheet canvas with rulers ----------------
 
 function SheetCanvas({
-  sheet, zoom, state, selection, snap, onSelect, onDragLabel,
+  sheet, zoom, state, selection, mode, hover, snap,
+  onHover, onSelectCell, onSelectRow, onSelectCol, onDragCell,
 }: {
   sheet: SheetRow;
   zoom: number;
   state: ProfileState;
   selection: Selection;
+  mode: "sheet" | "row" | "col" | "label";
+  hover: { r: number; c: number } | null;
   snap: number;
-  onSelect: (s: Selection) => void;
-  onDragLabel: (r: number, c: number, dx: number, dy: number) => void;
+  onHover: (h: { r: number; c: number } | null) => void;
+  onSelectCell: (r: number, c: number) => void;
+  onSelectRow: (r: number) => void;
+  onSelectCol: (c: number) => void;
+  onDragCell: (r: number, c: number, dx: number, dy: number) => void;
 }) {
   const basePxPerMm = 2.5;
   const pxPerMm = basePxPerMm * zoom;
@@ -802,7 +872,7 @@ function SheetCanvas({
               return (
                 <button
                   key={c}
-                  onClick={() => onSelect({ kind: "col", c })}
+                  onClick={() => onSelectCol(c)}
                   className={cn("absolute text-[10px] font-semibold rounded-sm border border-transparent", active)}
                   style={{ left: x, width: w, top: 0, height: 18, pointerEvents: "auto" }}
                 >
@@ -824,7 +894,7 @@ function SheetCanvas({
               return (
                 <button
                   key={r}
-                  onClick={() => onSelect({ kind: "row", r })}
+                  onClick={() => onSelectRow(r)}
                   className={cn("absolute text-[10px] font-semibold rounded-sm text-right pr-1", active)}
                   style={{ top: y, height: h, right: 0, width: 20, lineHeight: `${h}px`, pointerEvents: "auto" }}
                 >
@@ -847,7 +917,11 @@ function SheetCanvas({
                 "linear-gradient(to right, rgba(0,0,0,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.04) 1px, transparent 1px)",
               backgroundSize: `${5 * pxPerMm}px ${5 * pxPerMm}px`,
             }}
-            onClick={(e) => { if (e.target === e.currentTarget) onSelect(null); }}
+            onClick={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (mode === "sheet") onSelectCell(0, 0);
+            }}
+            onMouseLeave={() => onHover(null)}
           >
             {Array.from({ length: sheet.rows }).map((_, r) =>
               Array.from({ length: sheet.columns }).map((_, c) => {
@@ -862,13 +936,19 @@ function SheetCanvas({
                 const rowSel = selection?.kind === "row" && selection.r === r;
                 const colSel = selection?.kind === "col" && selection.c === c;
                 const lblSel = selection?.kind === "label" && selection.r === r && selection.c === c;
+                const rowHover = mode === "row" && hover?.r === r && !rowSel;
+                const colHover = mode === "col" && hover?.c === c && !colSel;
+                const sheetHover = mode === "sheet" && !sheetSelected && !!hover;
                 const hasLabelOff = !isZero(lblO);
 
                 let ring = "border-slate-400/70 bg-white hover:bg-slate-50";
                 if (lblSel) ring = "border-red-500 bg-red-100/60 ring-2 ring-red-400";
-                else if (rowSel) ring = "border-green-500 bg-green-50";
-                else if (colSel) ring = "border-orange-500 bg-orange-50";
-                else if (sheetSelected) ring = "border-blue-400 bg-blue-50/40";
+                else if (rowSel) ring = "border-green-500 bg-green-50 ring-1 ring-green-400";
+                else if (colSel) ring = "border-orange-500 bg-orange-50 ring-1 ring-orange-400";
+                else if (sheetSelected) ring = "border-blue-400 bg-blue-50/60 ring-1 ring-blue-300";
+                else if (rowHover) ring = "border-green-400 bg-green-50/60";
+                else if (colHover) ring = "border-orange-400 bg-orange-50/60";
+                else if (sheetHover) ring = "border-blue-300 bg-blue-50/40";
                 else if (hasLabelOff) ring = "border-amber-500 bg-amber-50/70";
 
                 return (
@@ -883,14 +963,16 @@ function SheetCanvas({
                     ringClass={ring}
                     labelOffset={lblO}
                     totOffset={{ x: totX, y: totY }}
-                    onSelect={() => onSelect({ kind: "label", r, c })}
-                    onDrag={(dx, dy) => onDragLabel(r, c, dx, dy)}
+                    onHover={(inside) => onHover(inside ? { r, c } : null)}
+                    onSelect={() => onSelectCell(r, c)}
+                    onDrag={(dx, dy) => onDragCell(r, c, dx, dy)}
                     snap={snap}
                   />
                 );
               }),
             )}
           </div>
+
         </div>
       </div>
     </div>
@@ -943,7 +1025,7 @@ function Ruler({
 // ---------------- Draggable label ----------------
 
 function DraggableLabel({
-  r, c, x, y, w, h, pxPerMm, ringClass, labelOffset, totOffset, onSelect, onDrag, snap,
+  r, c, x, y, w, h, pxPerMm, ringClass, labelOffset, totOffset, onSelect, onDrag, onHover, snap,
 }: {
   r: number; c: number; x: number; y: number; w: number; h: number; pxPerMm: number;
   ringClass: string;
@@ -951,6 +1033,7 @@ function DraggableLabel({
   totOffset: XY;
   onSelect: () => void;
   onDrag: (dxMm: number, dyMm: number) => void;
+  onHover?: (inside: boolean) => void;
   snap: number;
 }) {
   const dragRef = useRef<{ x: number; y: number; accX: number; accY: number } | null>(null);
@@ -997,6 +1080,8 @@ function DraggableLabel({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onMouseEnter={() => onHover?.(true)}
+      onMouseLeave={() => onHover?.(false)}
       className={cn(
         "absolute select-none cursor-move flex items-center justify-center border transition-colors",
         ringClass,
