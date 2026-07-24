@@ -48,6 +48,8 @@ import {
 import { cn } from "@/lib/utils";
 
 import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
+import { loadCellOffsets } from "@/lib/print-alignment";
+
 import type { PrinterRow } from "@/components/print/PrinterManagerDialog";
 import type { DesignObject } from "@/components/designer/types";
 import type { BoundProduct } from "@/components/designer/productBinding";
@@ -447,6 +449,7 @@ export function BatchPrintingPanel({
         });
         if (!pre.ok) throw new Error(pre.message);
 
+        const cellOffsets = await loadCellOffsets(activePrinter.id, sheet.id);
         const doc = generateLabelSheetPdf({
           template,
           sheet,
@@ -459,8 +462,10 @@ export function BatchPrintingPanel({
             vOffsetMm: Number(activePrinter.v_offset_mm) || 0,
             scale: Number(activePrinter.scale) || 1,
           },
+          cellOffsets,
           settings: { copies: 1, autoRotate: true, orientation: "auto", fitPage: false, collate: true },
         });
+
         const raw = doc.output("blob") as Blob;
         const blob = raw.type === "application/pdf" ? raw : new Blob([raw], { type: "application/pdf" });
         if (!blob || blob.size < 100) throw new Error("PDF empty");

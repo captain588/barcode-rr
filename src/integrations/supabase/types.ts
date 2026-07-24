@@ -185,6 +185,60 @@ export type Database = {
           },
         ]
       }
+      print_alignment_profiles: {
+        Row: {
+          column: number
+          created_at: string
+          id: string
+          printer_id: string
+          row: number
+          sheet_id: string
+          updated_at: string
+          user_id: string
+          x_offset_mm: number
+          y_offset_mm: number
+        }
+        Insert: {
+          column: number
+          created_at?: string
+          id?: string
+          printer_id: string
+          row: number
+          sheet_id: string
+          updated_at?: string
+          user_id: string
+          x_offset_mm?: number
+          y_offset_mm?: number
+        }
+        Update: {
+          column?: number
+          created_at?: string
+          id?: string
+          printer_id?: string
+          row?: number
+          sheet_id?: string
+          updated_at?: string
+          user_id?: string
+          x_offset_mm?: number
+          y_offset_mm?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "print_alignment_profiles_printer_id_fkey"
+            columns: ["printer_id"]
+            isOneToOne: false
+            referencedRelation: "printers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "print_alignment_profiles_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "label_sheets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       print_history: {
         Row: {
           calibration_reference: Json | null

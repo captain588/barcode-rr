@@ -62,8 +62,9 @@ const NAV: NavItem[] = [
   { to: "/templates", label: "Label Designer", icon: PenTool, enabled: true },
   { to: "/label-sheets", label: "Label Sheets", icon: LayoutGrid, enabled: true },
   { to: "/print", label: "Print", icon: Printer, enabled: true },
-  { to: "/settings", label: "Settings", icon: SettingsIcon, enabled: false, build: "Later" },
+  { to: "/settings", label: "Settings", icon: SettingsIcon, enabled: true },
 ];
+
 
 function AuthenticatedLayout() {
   const { user } = Route.useRouteContext();
