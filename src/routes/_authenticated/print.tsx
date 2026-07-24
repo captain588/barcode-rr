@@ -43,6 +43,7 @@ import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
 import { PdfPreviewDialog, type PdfPreviewInfo } from "@/components/print/PdfPreviewDialog";
 import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
 import { loadCellOffsets } from "@/lib/print-alignment";
+import { loadHardwareOffset } from "@/lib/printer-compensation";
 
 import {
   PrinterManagerDialog,
