@@ -1,28 +1,21 @@
-// Print Alignment Editor.
+// Print Alignment Editor — Professional Label Alignment System.
 //
-// Final positioning layer. Renders every label on a sheet using the Sheet
-// Master geometry, then lets the user drag / nudge / type per-label X and Y
-// offsets in millimeters. Offsets are saved to `print_alignment_profiles`
-// and applied in `generateLabelSheetPdf` AFTER the grid formula and printer
-// calibration. Sheet geometry, templates, barcodes and QR codes are never
-// modified by this editor.
+// Final positioning layer. Applies FOUR hierarchical offsets on top of the
+// Sheet Master grid, in this exact order, before drawLabel():
+//
+//   finalX = x0 + sheetOffsetX + rowOffsetX + columnOffsetX + labelOffsetX
+//   finalY = y0 + sheetOffsetY + rowOffsetY + columnOffsetY + labelOffsetY
+//
+// Sheet geometry, template coordinates, barcode/QR positions and the PDF
+// engine grid formula are never modified here.
 
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowLeft,
-  Copy,
-  Clipboard,
-  Download,
-  Upload,
-  RotateCcw,
-  Save,
-  Undo2,
-  ZoomIn,
-  Files,
-  Move,
+  ArrowLeft, Copy, Clipboard, Download, Upload, RotateCcw, Save, Undo2, Redo2,
+  Plus, Trash2, Star, Pencil, Files, Move,
 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -30,120 +23,137 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import {
+  cellKey, emptyState, listProfiles, createProfile, renameProfile,
+  deleteProfile, setDefaultProfile, loadProfileState, saveProfileState,
+  duplicateProfile, type ProfileRow, type ProfileState, type XY,
+} from "@/lib/print-alignment";
 
 export const Route = createFileRoute("/_authenticated/settings/print-alignment")({
   component: PrintAlignmentEditor,
   head: () => ({
     meta: [
       { title: "Print Alignment — LabelForge" },
-      {
-        name: "description",
-        content:
-          "Manually align every label on a sheet for each printer. Applied as the final layer before PDF generation.",
-      },
+      { name: "description", content: "Four-level label alignment: sheet, row, column, and per-label offsets, applied as the final layer before PDF generation." },
     ],
   }),
 });
 
-// ---------- Types ----------
+// ---------------- Types ----------------
 
-type PrinterRow = {
-  id: string;
-  name: string;
-  status?: string | null;
-};
+type PrinterRow = { id: string; name: string; status?: string | null };
 
 type SheetRow = {
-  id: string;
-  sheet_name: string;
-  paper_size: string;
-  paper_width_mm: number;
-  paper_height_mm: number;
-  rows: number;
-  columns: number;
-  label_width_mm: number;
-  label_height_mm: number;
-  h_gap_mm: number;
-  v_gap_mm: number;
-  left_margin_mm: number;
-  top_margin_mm: number;
+  id: string; sheet_name: string; paper_size: string;
+  paper_width_mm: number; paper_height_mm: number;
+  rows: number; columns: number;
+  label_width_mm: number; label_height_mm: number;
+  h_gap_mm: number; v_gap_mm: number;
+  left_margin_mm: number; top_margin_mm: number;
 };
 
-type Offset = { x: number; y: number };
-type OffsetMap = Record<string, Offset>; // key `${r}:${c}`
+type Selection =
+  | { kind: "sheet" }
+  | { kind: "row"; r: number }
+  | { kind: "col"; c: number }
+  | { kind: "label"; r: number; c: number }
+  | null;
 
-const cellKey = (r: number, c: number) => `${r}:${c}`;
+type Clipboard =
+  | { kind: "sheet"; data: XY }
+  | { kind: "row"; data: XY }
+  | { kind: "col"; data: XY }
+  | { kind: "label"; data: XY }
+  | null;
 
-const SNAP_OPTIONS = [0.1, 0.25, 0.5, 1] as const;
-const ZOOM_OPTIONS = [0.5, 1, 2, 4] as const;
+const ZOOM_OPTIONS = [0.25, 0.5, 1, 2, 4] as const;
+const SNAP_OPTIONS = [0, 0.1, 0.25, 0.5, 1] as const;
+const HISTORY_LIMIT = 100;
 
-// ---------- Component ----------
+const ZERO: XY = { x: 0, y: 0 };
+const isZero = (o: XY) => Math.abs(o.x) < 0.0005 && Math.abs(o.y) < 0.0005;
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+const snapVal = (n: number, s: number) => (s > 0 ? Math.round(n / s) * s : n);
+
+function equalState(a: ProfileState, b: ProfileState): boolean {
+  const eq = (x: XY, y: XY) => Math.abs(x.x - y.x) < 0.0005 && Math.abs(x.y - y.y) < 0.0005;
+  if (!eq(a.sheet, b.sheet)) return false;
+  const keys = new Set([
+    ...Object.keys(a.rows), ...Object.keys(b.rows),
+    ...Object.keys(a.cols), ...Object.keys(b.cols),
+    ...Object.keys(a.labels), ...Object.keys(b.labels),
+  ]);
+  for (const k of keys) {
+    if (!eq(a.rows[+k] ?? ZERO, b.rows[+k] ?? ZERO)) return false;
+    if (!eq(a.cols[+k] ?? ZERO, b.cols[+k] ?? ZERO)) return false;
+  }
+  const labelKeys = new Set([...Object.keys(a.labels), ...Object.keys(b.labels)]);
+  for (const k of labelKeys) {
+    if (!eq(a.labels[k] ?? ZERO, b.labels[k] ?? ZERO)) return false;
+  }
+  return true;
+}
+
+// ---------------- Component ----------------
 
 function PrintAlignmentEditor() {
   const [printerId, setPrinterId] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
-  const [offsets, setOffsets] = useState<OffsetMap>({});
-  const [savedOffsets, setSavedOffsets] = useState<OffsetMap>({});
-  const [selection, setSelection] = useState<
-    | { kind: "label"; r: number; c: number }
-    | { kind: "row"; r: number }
-    | { kind: "col"; c: number }
-    | null
-  >(null);
-  const [clipboard, setClipboard] = useState<
-    | { kind: "label"; data: Offset }
-    | { kind: "row"; data: Record<number, Offset> } // by col
-    | { kind: "col"; data: Record<number, Offset> } // by row
-    | null
-  >(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
+
+  const [state, setState] = useState<ProfileState>(emptyState);
+  const [savedState, setSavedState] = useState<ProfileState>(emptyState);
+  const [history, setHistory] = useState<ProfileState[]>([]);
+  const [future, setFuture] = useState<ProfileState[]>([]);
+
+  const [selection, setSelection] = useState<Selection>(null);
+  const [clipboard, setClipboard] = useState<Clipboard>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [snap, setSnap] = useState<number>(0.1);
   const [saving, setSaving] = useState(false);
-  const [duplicateOpen, setDuplicateOpen] = useState(false);
 
-  // ------- Queries -------
+  const [profileDlg, setProfileDlg] = useState<
+    | { kind: "create" }
+    | { kind: "rename"; id: string; name: string }
+    | { kind: "duplicate" }
+    | null
+  >(null);
+
+  // ---- Queries ----
   const printersQ = useQuery({
-    queryKey: ["alignment-printers"],
+    queryKey: ["align-printers"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("printers")
-        .select("id, name, status")
-        .order("name");
+      const { data, error } = await supabase.from("printers").select("id, name, status").order("name");
       if (error) throw error;
       return (data ?? []) as PrinterRow[];
     },
   });
 
   const sheetsQ = useQuery({
-    queryKey: ["alignment-sheets"],
+    queryKey: ["align-sheets"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("label_sheets")
-        .select(
-          "id, sheet_name, paper_size, paper_width_mm, paper_height_mm, rows, columns, label_width_mm, label_height_mm, h_gap_mm, v_gap_mm, left_margin_mm, top_margin_mm",
-        )
+        .select("id, sheet_name, paper_size, paper_width_mm, paper_height_mm, rows, columns, label_width_mm, label_height_mm, h_gap_mm, v_gap_mm, left_margin_mm, top_margin_mm")
         .order("sheet_name");
       if (error) throw error;
       return (data ?? []) as SheetRow[];
     },
   });
 
-  // Auto-select first printer / sheet
+  const profilesQ = useQuery({
+    queryKey: ["align-profiles", printerId, sheetId],
+    queryFn: () => (printerId && sheetId ? listProfiles(printerId, sheetId) : Promise.resolve([])),
+    enabled: !!printerId && !!sheetId,
+  });
+
   useEffect(() => {
     if (!printerId && printersQ.data?.length) setPrinterId(printersQ.data[0].id);
   }, [printersQ.data, printerId]);
@@ -151,154 +161,168 @@ function PrintAlignmentEditor() {
     if (!sheetId && sheetsQ.data?.length) setSheetId(sheetsQ.data[0].id);
   }, [sheetsQ.data, sheetId]);
 
-  // Load offsets when printer/sheet changes
+  // Auto-select default profile (or first) on printer/sheet change
   useEffect(() => {
-    if (!printerId || !sheetId) return;
+    const rows = profilesQ.data;
+    if (!rows) return;
+    if (!rows.length) {
+      setProfileId(null);
+      setState(emptyState());
+      setSavedState(emptyState());
+      setHistory([]);
+      setFuture([]);
+      return;
+    }
+    const preferred = rows.find((p) => p.is_default) ?? rows[0];
+    setProfileId(preferred.id);
+  }, [profilesQ.data]);
+
+  // Load profile state when profileId changes
+  useEffect(() => {
+    if (!profileId) return;
     let cancelled = false;
     (async () => {
-      const { data, error } = await supabase
-        .from("print_alignment_profiles")
-        .select("row, column, x_offset_mm, y_offset_mm")
-        .eq("printer_id", printerId)
-        .eq("sheet_id", sheetId);
-      if (cancelled) return;
-      if (error) {
-        toast.error(`Failed to load alignment: ${error.message}`);
-        return;
+      try {
+        const { state } = await loadProfileState(profileId);
+        if (cancelled) return;
+        setState(state);
+        setSavedState(state);
+        setHistory([]);
+        setFuture([]);
+        setSelection(null);
+      } catch (e: any) {
+        toast.error(e?.message ?? "Failed to load profile");
       }
-      const map: OffsetMap = {};
-      for (const row of data ?? []) {
-        map[cellKey(Number((row as any).row), Number((row as any).column))] = {
-          x: Number((row as any).x_offset_mm) || 0,
-          y: Number((row as any).y_offset_mm) || 0,
-        };
-      }
-      setOffsets(map);
-      setSavedOffsets(map);
-      setSelection(null);
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [printerId, sheetId]);
+    return () => { cancelled = true; };
+  }, [profileId]);
 
   const sheet = useMemo(
     () => sheetsQ.data?.find((s) => s.id === sheetId) ?? null,
     [sheetsQ.data, sheetId],
   );
+  const activeProfile = useMemo(
+    () => profilesQ.data?.find((p) => p.id === profileId) ?? null,
+    [profilesQ.data, profileId],
+  );
+  const dirty = useMemo(() => !equalState(state, savedState), [state, savedState]);
 
-  const dirty = useMemo(() => {
-    // Compare offsets vs savedOffsets, ignoring zero entries on either side.
-    const keys = new Set([...Object.keys(offsets), ...Object.keys(savedOffsets)]);
-    for (const k of keys) {
-      const a = offsets[k] ?? { x: 0, y: 0 };
-      const b = savedOffsets[k] ?? { x: 0, y: 0 };
-      if (Math.abs(a.x - b.x) > 0.0005 || Math.abs(a.y - b.y) > 0.0005) return true;
-    }
-    return false;
-  }, [offsets, savedOffsets]);
-
-  // ------- Mutations to offset map -------
-  const setLabelOffset = useCallback((r: number, c: number, o: Offset) => {
-    setOffsets((prev) => {
-      const next = { ...prev };
-      if (Math.abs(o.x) < 0.0005 && Math.abs(o.y) < 0.0005) delete next[cellKey(r, c)];
-      else next[cellKey(r, c)] = { x: round3(o.x), y: round3(o.y) };
+  // ---- History-tracked state mutation ----
+  const commit = useCallback((updater: (prev: ProfileState) => ProfileState) => {
+    setState((prev) => {
+      const next = updater(prev);
+      if (equalState(prev, next)) return prev;
+      setHistory((h) => {
+        const trimmed = h.length >= HISTORY_LIMIT ? h.slice(h.length - HISTORY_LIMIT + 1) : h;
+        return [...trimmed, prev];
+      });
+      setFuture([]);
       return next;
     });
   }, []);
 
-  const nudge = useCallback(
-    (dx: number, dy: number) => {
-      if (!selection || !sheet) return;
-      const apply = (r: number, c: number) => {
-        const cur = offsets[cellKey(r, c)] ?? { x: 0, y: 0 };
-        setLabelOffset(r, c, { x: cur.x + dx, y: cur.y + dy });
-      };
-      if (selection.kind === "label") apply(selection.r, selection.c);
-      else if (selection.kind === "row")
-        for (let c = 0; c < sheet.columns; c++) apply(selection.r, c);
-      else if (selection.kind === "col")
-        for (let r = 0; r < sheet.rows; r++) apply(r, selection.c);
-    },
-    [selection, sheet, offsets, setLabelOffset],
-  );
+  const undo = useCallback(() => {
+    setHistory((h) => {
+      if (!h.length) return h;
+      const prev = h[h.length - 1];
+      setFuture((f) => [state, ...f].slice(0, HISTORY_LIMIT));
+      setState(prev);
+      return h.slice(0, -1);
+    });
+  }, [state]);
 
-  const moveEntireSheet = useCallback(
-    (dx: number, dy: number) => {
-      if (!sheet) return;
-      for (let r = 0; r < sheet.rows; r++) {
-        for (let c = 0; c < sheet.columns; c++) {
-          const cur = offsets[cellKey(r, c)] ?? { x: 0, y: 0 };
-          setLabelOffset(r, c, { x: cur.x + dx, y: cur.y + dy });
-        }
-      }
-    },
-    [sheet, offsets, setLabelOffset],
-  );
+  const redo = useCallback(() => {
+    setFuture((f) => {
+      if (!f.length) return f;
+      const next = f[0];
+      setHistory((h) => [...h, state].slice(-HISTORY_LIMIT));
+      setState(next);
+      return f.slice(1);
+    });
+  }, [state]);
 
-  // ------- Reset -------
-  const resetSelection = useCallback(() => {
-    if (!selection || !sheet) return;
-    const zero = { x: 0, y: 0 };
-    if (selection.kind === "label") setLabelOffset(selection.r, selection.c, zero);
-    else if (selection.kind === "row")
-      for (let c = 0; c < sheet.columns; c++) setLabelOffset(selection.r, c, zero);
-    else if (selection.kind === "col")
-      for (let r = 0; r < sheet.rows; r++) setLabelOffset(r, selection.c, zero);
-  }, [selection, sheet, setLabelOffset]);
+  // ---- Offset setters ----
+  const setSheetOffset = (o: XY) =>
+    commit((p) => ({ ...p, sheet: { x: round3(o.x), y: round3(o.y) } }));
 
-  const resetAll = useCallback(() => {
-    setOffsets({});
-  }, []);
+  const setRowOffset = (r: number, o: XY) =>
+    commit((p) => {
+      const rows = { ...p.rows };
+      if (isZero(o)) delete rows[r];
+      else rows[r] = { x: round3(o.x), y: round3(o.y) };
+      return { ...p, rows };
+    });
 
-  // ------- Copy / Paste -------
-  const copyCurrent = useCallback(() => {
-    if (!selection || !sheet) return;
-    if (selection.kind === "label") {
-      setClipboard({
-        kind: "label",
-        data: offsets[cellKey(selection.r, selection.c)] ?? { x: 0, y: 0 },
-      });
-      toast.success("Copied label offset");
-    } else if (selection.kind === "row") {
-      const data: Record<number, Offset> = {};
-      for (let c = 0; c < sheet.columns; c++)
-        data[c] = offsets[cellKey(selection.r, c)] ?? { x: 0, y: 0 };
-      setClipboard({ kind: "row", data });
-      toast.success(`Copied row ${selection.r + 1}`);
-    } else {
-      const data: Record<number, Offset> = {};
-      for (let r = 0; r < sheet.rows; r++)
-        data[r] = offsets[cellKey(r, selection.c)] ?? { x: 0, y: 0 };
-      setClipboard({ kind: "col", data });
-      toast.success(`Copied column ${selection.c + 1}`);
-    }
-  }, [selection, sheet, offsets]);
+  const setColOffset = (c: number, o: XY) =>
+    commit((p) => {
+      const cols = { ...p.cols };
+      if (isZero(o)) delete cols[c];
+      else cols[c] = { x: round3(o.x), y: round3(o.y) };
+      return { ...p, cols };
+    });
 
-  const pasteToSelection = useCallback(() => {
-    if (!clipboard || !selection || !sheet) return;
-    if (clipboard.kind === "label" && selection.kind === "label") {
-      setLabelOffset(selection.r, selection.c, clipboard.data);
-    } else if (clipboard.kind === "row" && selection.kind === "row") {
-      for (let c = 0; c < sheet.columns; c++)
-        setLabelOffset(selection.r, c, clipboard.data[c] ?? { x: 0, y: 0 });
-    } else if (clipboard.kind === "col" && selection.kind === "col") {
-      for (let r = 0; r < sheet.rows; r++)
-        setLabelOffset(r, selection.c, clipboard.data[r] ?? { x: 0, y: 0 });
-    } else {
+  const setLabelOffset = (r: number, c: number, o: XY) =>
+    commit((p) => {
+      const labels = { ...p.labels };
+      const k = cellKey(r, c);
+      if (isZero(o)) delete labels[k];
+      else labels[k] = { x: round3(o.x), y: round3(o.y) };
+      return { ...p, labels };
+    });
+
+  // Current selected offset value
+  const selectedOffset = useMemo<XY>(() => {
+    if (!selection) return ZERO;
+    if (selection.kind === "sheet") return state.sheet;
+    if (selection.kind === "row") return state.rows[selection.r] ?? ZERO;
+    if (selection.kind === "col") return state.cols[selection.c] ?? ZERO;
+    return state.labels[cellKey(selection.r, selection.c)] ?? ZERO;
+  }, [selection, state]);
+
+  const setSelectedOffset = (o: XY) => {
+    if (!selection) return;
+    if (selection.kind === "sheet") setSheetOffset(o);
+    else if (selection.kind === "row") setRowOffset(selection.r, o);
+    else if (selection.kind === "col") setColOffset(selection.c, o);
+    else setLabelOffset(selection.r, selection.c, o);
+  };
+
+  const nudgeSelected = (dx: number, dy: number) => {
+    const cur = selectedOffset;
+    setSelectedOffset({ x: cur.x + dx, y: cur.y + dy });
+  };
+
+  // ---- Copy / Paste ----
+  const copySelected = () => {
+    if (!selection) return;
+    setClipboard({ kind: selection.kind as any, data: selectedOffset });
+    toast.success(`Copied ${selection.kind} offset`);
+  };
+  const pasteSelected = () => {
+    if (!clipboard || !selection) return;
+    if (clipboard.kind !== selection.kind) {
       toast.error("Clipboard type doesn't match selection");
       return;
     }
+    setSelectedOffset(clipboard.data);
     toast.success("Pasted");
-  }, [clipboard, selection, sheet, setLabelOffset]);
+  };
 
-  // ------- Keyboard nudge -------
+  // ---- Reset ----
+  const resetSelection = () => setSelectedOffset(ZERO);
+  const resetSheet = () => commit(() => emptyState());
+
+  // ---- Keyboard shortcuts ----
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
-        return;
-      const step = e.shiftKey ? 1 : 0.1;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
+      if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
+      if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); void save(); return; }
+      if (e.key === "Delete") { e.preventDefault(); resetSelection(); return; }
+      const step = e.shiftKey ? 1 : (snap > 0 ? snap : 0.1);
       let dx = 0, dy = 0;
       if (e.key === "ArrowLeft") dx = -step;
       else if (e.key === "ArrowRight") dx = step;
@@ -307,376 +331,302 @@ function PrintAlignmentEditor() {
       else return;
       if (!selection) return;
       e.preventDefault();
-      nudge(dx, dy);
+      nudgeSelected(dx, dy);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selection, nudge]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection, selectedOffset, snap, undo, redo]);
 
-  // ------- Save -------
+  // ---- Save / Discard ----
   async function save() {
-    if (!printerId || !sheetId) return;
+    if (!profileId) { toast.error("No profile selected"); return; }
     setSaving(true);
     try {
-      const { data: userData } = await supabase.auth.getUser();
-      const userId = userData.user?.id;
-      if (!userId) throw new Error("Not signed in");
-
-      // Delete all existing for this pair, then insert non-zero rows.
-      const del = await supabase
-        .from("print_alignment_profiles")
-        .delete()
-        .eq("printer_id", printerId)
-        .eq("sheet_id", sheetId);
-      if (del.error) throw del.error;
-
-      const rows = Object.entries(offsets)
-        .map(([k, o]) => {
-          const [r, c] = k.split(":").map(Number);
-          return {
-            user_id: userId,
-            printer_id: printerId,
-            sheet_id: sheetId,
-            row: r,
-            column: c,
-            x_offset_mm: round3(o.x),
-            y_offset_mm: round3(o.y),
-          };
-        })
-        .filter((r) => Math.abs(r.x_offset_mm) > 0.0005 || Math.abs(r.y_offset_mm) > 0.0005);
-
-      if (rows.length) {
-        const ins = await supabase.from("print_alignment_profiles").insert(rows);
-        if (ins.error) throw ins.error;
-      }
-
-      setSavedOffsets(offsets);
-      toast.success(`Saved · ${rows.length} label offset${rows.length === 1 ? "" : "s"}`);
+      await saveProfileState(profileId, state);
+      setSavedState(state);
+      toast.success("Alignment profile saved");
     } catch (e: any) {
       toast.error(e?.message ?? "Save failed");
     } finally {
       setSaving(false);
     }
   }
+  function discard() { setState(savedState); setHistory([]); setFuture([]); toast.info("Reverted"); }
 
-  function discard() {
-    setOffsets(savedOffsets);
-    toast.info("Reverted to last saved");
+  // ---- Profile ops ----
+  async function refreshProfiles() { await profilesQ.refetch(); }
+
+  async function handleCreate(name: string, makeDefault: boolean) {
+    if (!printerId || !sheetId) return;
+    try {
+      const p = await createProfile({ printerId, sheetId, name, makeDefault });
+      await refreshProfiles();
+      setProfileId(p.id);
+      toast.success("Profile created");
+    } catch (e: any) { toast.error(e?.message ?? "Create failed"); }
+  }
+  async function handleRename(id: string, name: string) {
+    try { await renameProfile(id, name); await refreshProfiles(); toast.success("Renamed"); }
+    catch (e: any) { toast.error(e?.message ?? "Rename failed"); }
+  }
+  async function handleDelete(id: string) {
+    if (!confirm("Delete this profile? This cannot be undone.")) return;
+    try {
+      await deleteProfile(id);
+      await refreshProfiles();
+      if (profileId === id) setProfileId(null);
+      toast.success("Deleted");
+    } catch (e: any) { toast.error(e?.message ?? "Delete failed"); }
+  }
+  async function handleSetDefault(id: string) {
+    if (!printerId || !sheetId) return;
+    try { await setDefaultProfile(id, printerId, sheetId); await refreshProfiles(); toast.success("Set as default"); }
+    catch (e: any) { toast.error(e?.message ?? "Failed"); }
+  }
+  async function handleDuplicate(targetPrinterId: string, targetSheetId: string, newName: string) {
+    if (!profileId) return;
+    try {
+      const p = await duplicateProfile({ sourceId: profileId, targetPrinterId, targetSheetId, newName });
+      toast.success(`Duplicated as "${p.name}"`);
+      if (targetPrinterId === printerId && targetSheetId === sheetId) {
+        await refreshProfiles(); setProfileId(p.id);
+      }
+    } catch (e: any) { toast.error(e?.message ?? "Duplicate failed"); }
   }
 
-  // ------- Export / Import -------
+  // ---- Export / Import ----
   function exportJson() {
-    if (!printerId || !sheetId || !sheet) return;
+    if (!activeProfile || !sheet) return;
     const printer = printersQ.data?.find((p) => p.id === printerId);
     const payload = {
-      version: 1,
+      version: 2,
       printer: printer?.name ?? printerId,
       sheet: sheet.sheet_name,
-      rows: sheet.rows,
-      columns: sheet.columns,
-      offsets: Object.entries(offsets).map(([k, o]) => {
-        const [r, c] = k.split(":").map(Number);
-        return { row: r, column: c, x_offset_mm: o.x, y_offset_mm: o.y };
-      }),
+      rows: sheet.rows, columns: sheet.columns,
+      name: activeProfile.name,
+      state,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json",
-    });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `alignment-${payload.printer}-${payload.sheet}.json`.replace(/\s+/g, "_");
+    a.download = `alignment-${payload.printer}-${payload.sheet}-${activeProfile.name}.json`.replace(/\s+/g, "_");
     a.click();
     URL.revokeObjectURL(a.href);
   }
-
   function importJson(file: File) {
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        if (!Array.isArray(parsed.offsets)) throw new Error("Invalid file");
-        const map: OffsetMap = {};
-        for (const o of parsed.offsets) {
-          map[cellKey(Number(o.row), Number(o.column))] = {
-            x: Number(o.x_offset_mm) || 0,
-            y: Number(o.y_offset_mm) || 0,
+        let imported: ProfileState = emptyState();
+        if (parsed.state && typeof parsed.state === "object") {
+          const s = parsed.state;
+          imported = {
+            sheet: { x: Number(s.sheet?.x) || 0, y: Number(s.sheet?.y) || 0 },
+            rows: {}, cols: {}, labels: {},
           };
-        }
-        setOffsets(map);
-        toast.success(`Imported ${Object.keys(map).length} offsets — press Save to apply`);
-      } catch (e: any) {
-        toast.error(e?.message ?? "Import failed");
-      }
+          for (const [k, v] of Object.entries(s.rows ?? {})) imported.rows[+k] = { x: Number((v as any).x) || 0, y: Number((v as any).y) || 0 };
+          for (const [k, v] of Object.entries(s.cols ?? {})) imported.cols[+k] = { x: Number((v as any).x) || 0, y: Number((v as any).y) || 0 };
+          for (const [k, v] of Object.entries(s.labels ?? {})) imported.labels[k] = { x: Number((v as any).x) || 0, y: Number((v as any).y) || 0 };
+        } else if (Array.isArray(parsed.offsets)) {
+          // v1 legacy per-cell format
+          for (const o of parsed.offsets) {
+            imported.labels[cellKey(Number(o.row), Number(o.column))] = {
+              x: Number(o.x_offset_mm) || 0, y: Number(o.y_offset_mm) || 0,
+            };
+          }
+        } else throw new Error("Invalid file");
+        commit(() => imported);
+        toast.success("Imported — press Save to apply");
+      } catch (e: any) { toast.error(e?.message ?? "Import failed"); }
     };
     reader.readAsText(file);
   }
 
-  // ------- Selected offset values -------
-  const selectedOffset: Offset | null = useMemo(() => {
-    if (!selection) return null;
-    if (selection.kind === "label") return offsets[cellKey(selection.r, selection.c)] ?? { x: 0, y: 0 };
-    return null;
-  }, [selection, offsets]);
+  // ---------------- Render ----------------
 
   return (
     <div className="h-full flex flex-col bg-slate-50">
-      {/* Header */}
+      {/* Top bar */}
       <div className="h-12 shrink-0 border-b bg-white flex items-center px-4 gap-3">
         <Link to="/settings" className="text-slate-500 hover:text-slate-900">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div className="font-semibold text-sm">Print Alignment Editor</div>
-        <span className="text-xs text-muted-foreground">
-          · Final positioning layer — applied after Sheet Master & printer calibration
+        <span className="text-xs text-muted-foreground hidden md:inline">
+          · Final positioning layer — Sheet → Row → Column → Label
         </span>
         <div className="ml-auto flex items-center gap-2">
-          {dirty && (
-            <span className="text-[11px] text-amber-600 font-medium">Unsaved changes</span>
-          )}
-          <Button size="sm" variant="outline" onClick={discard} disabled={!dirty}>
-            <Undo2 className="h-3.5 w-3.5 mr-1" /> Discard
+          <Button size="sm" variant="outline" onClick={undo} disabled={!history.length} title="Undo (Ctrl+Z)">
+            <Undo2 className="h-3.5 w-3.5" />
           </Button>
-          <Button size="sm" onClick={save} disabled={!dirty || saving}>
+          <Button size="sm" variant="outline" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Y)">
+            <Redo2 className="h-3.5 w-3.5" />
+          </Button>
+          {dirty && <span className="text-[11px] text-amber-600 font-medium">Unsaved changes</span>}
+          <Button size="sm" variant="outline" onClick={discard} disabled={!dirty}>Discard</Button>
+          <Button size="sm" onClick={save} disabled={!dirty || saving || !profileId} title="Save (Ctrl+S)">
             <Save className="h-3.5 w-3.5 mr-1" /> {saving ? "Saving…" : "Save"}
           </Button>
         </div>
       </div>
 
-      {/* Body */}
       <div className="flex-1 min-h-0 flex">
         {/* Left panel */}
-        <aside className="w-72 shrink-0 border-r bg-white overflow-y-auto p-4 space-y-4">
-          <div>
-            <Label className="text-xs">Printer</Label>
-            <Select value={printerId ?? ""} onValueChange={setPrinterId}>
+        <aside className="w-80 shrink-0 border-r bg-white overflow-y-auto p-4 space-y-4">
+          {/* Printer + Sheet */}
+          <div className="space-y-2">
+            <div>
+              <Label className="text-xs">Printer</Label>
+              <Select value={printerId ?? ""} onValueChange={setPrinterId}>
+                <SelectTrigger className="h-9"><SelectValue placeholder="Select printer" /></SelectTrigger>
+                <SelectContent>
+                  {printersQ.data?.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">Label Sheet</Label>
+              <Select value={sheetId ?? ""} onValueChange={setSheetId}>
+                <SelectTrigger className="h-9"><SelectValue placeholder="Select sheet" /></SelectTrigger>
+                <SelectContent>
+                  {sheetsQ.data?.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>{s.sheet_name} — {s.rows}×{s.columns}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <Separator />
+
+          {/* Profile manager */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-semibold">Alignment Profile</div>
+              <div className="flex gap-1">
+                <Button size="sm" variant="outline" className="h-7 px-2"
+                  onClick={() => setProfileDlg({ kind: "create" })}
+                  disabled={!printerId || !sheetId}><Plus className="h-3.5 w-3.5" /></Button>
+              </div>
+            </div>
+            <Select value={profileId ?? ""} onValueChange={setProfileId}>
               <SelectTrigger className="h-9">
-                <SelectValue placeholder="Select printer" />
+                <SelectValue placeholder={profilesQ.data?.length ? "Select profile" : "No profiles yet"} />
               </SelectTrigger>
               <SelectContent>
-                {printersQ.data?.map((p) => (
+                {profilesQ.data?.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
-                    {p.name}
+                    {p.is_default ? "★ " : ""}{p.name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div>
-            <Label className="text-xs">Label Sheet</Label>
-            <Select value={sheetId ?? ""} onValueChange={setSheetId}>
-              <SelectTrigger className="h-9">
-                <SelectValue placeholder="Select sheet" />
-              </SelectTrigger>
-              <SelectContent>
-                {sheetsQ.data?.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.sheet_name} — {s.rows}×{s.columns}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <Separator />
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <Label className="text-xs flex items-center gap-1">
-                <ZoomIn className="h-3 w-3" /> Zoom
-              </Label>
-              <Select value={String(zoom)} onValueChange={(v) => setZoom(Number(v))}>
-                <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {ZOOM_OPTIONS.map((z) => (
-                    <SelectItem key={z} value={String(z)}>{Math.round(z * 100)}%</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="text-xs">Snap (mm)</Label>
-              <Select value={String(snap)} onValueChange={(v) => setSnap(Number(v))}>
-                <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {SNAP_OPTIONS.map((s) => (
-                    <SelectItem key={s} value={String(s)}>{s} mm</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Selection & offsets */}
-          <div>
-            <div className="text-xs font-semibold mb-2">Selection</div>
-            {!selection && (
-              <div className="text-xs text-muted-foreground">
-                Click a label, row header, or column header.
+            {activeProfile && (
+              <div className="grid grid-cols-4 gap-1">
+                <Button size="sm" variant="outline" className="h-7 px-2" title="Rename"
+                  onClick={() => setProfileDlg({ kind: "rename", id: activeProfile.id, name: activeProfile.name })}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+                <Button size="sm" variant="outline" className="h-7 px-2" title="Set as default"
+                  onClick={() => handleSetDefault(activeProfile.id)}
+                  disabled={activeProfile.is_default}>
+                  <Star className="h-3.5 w-3.5" />
+                </Button>
+                <Button size="sm" variant="outline" className="h-7 px-2" title="Duplicate"
+                  onClick={() => setProfileDlg({ kind: "duplicate" })}>
+                  <Files className="h-3.5 w-3.5" />
+                </Button>
+                <Button size="sm" variant="outline" className="h-7 px-2 text-destructive" title="Delete"
+                  onClick={() => handleDelete(activeProfile.id)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
               </div>
             )}
-            {selection?.kind === "label" && (
-              <div className="text-xs text-slate-700">
-                Label · Row {selection.r + 1}, Column {selection.c + 1}
-              </div>
-            )}
-            {selection?.kind === "row" && (
-              <div className="text-xs text-slate-700">Row {selection.r + 1} (all columns)</div>
-            )}
-            {selection?.kind === "col" && (
-              <div className="text-xs text-slate-700">Column {selection.c + 1} (all rows)</div>
-            )}
-          </div>
-
-          {selection?.kind === "label" && (
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label className="text-xs">X Offset (mm)</Label>
-                <Input
-                  type="number"
-                  step={snap}
-                  value={selectedOffset?.x ?? 0}
-                  onChange={(e) =>
-                    setLabelOffset(selection.r, selection.c, {
-                      x: Number(e.target.value) || 0,
-                      y: selectedOffset?.y ?? 0,
-                    })
-                  }
-                  className="h-8"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Y Offset (mm)</Label>
-                <Input
-                  type="number"
-                  step={snap}
-                  value={selectedOffset?.y ?? 0}
-                  onChange={(e) =>
-                    setLabelOffset(selection.r, selection.c, {
-                      x: selectedOffset?.x ?? 0,
-                      y: Number(e.target.value) || 0,
-                    })
-                  }
-                  className="h-8"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Nudge arrows */}
-          {selection && (
-            <div>
-              <Label className="text-xs">Nudge · arrows (0.1mm) · Shift+arrows (1mm)</Label>
-              <div className="mt-1 grid grid-cols-3 gap-1 w-32">
-                <div />
-                <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => nudge(0, -snap)}>↑</Button>
-                <div />
-                <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => nudge(-snap, 0)}>←</Button>
-                <div />
-                <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => nudge(snap, 0)}>→</Button>
-                <div />
-                <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => nudge(0, snap)}>↓</Button>
-                <div />
-              </div>
-            </div>
-          )}
-
-          <Separator />
-
-          {/* Copy / paste */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold">Copy / Paste</div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button size="sm" variant="outline" onClick={copyCurrent} disabled={!selection}>
-                <Copy className="h-3.5 w-3.5 mr-1" /> Copy
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={pasteToSelection}
-                disabled={!clipboard || !selection}
-              >
-                <Clipboard className="h-3.5 w-3.5 mr-1" /> Paste
-              </Button>
-            </div>
-            {clipboard && (
-              <div className="text-[10px] text-muted-foreground">
-                Clipboard: {clipboard.kind}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Move entire sheet */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold flex items-center gap-1">
-              <Move className="h-3 w-3" /> Move Entire Sheet
-            </div>
-            <div className="grid grid-cols-3 gap-1 w-32">
-              <div />
-              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => moveEntireSheet(0, -snap)}>↑</Button>
-              <div />
-              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => moveEntireSheet(-snap, 0)}>←</Button>
-              <div />
-              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => moveEntireSheet(snap, 0)}>→</Button>
-              <div />
-              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => moveEntireSheet(0, snap)}>↓</Button>
-              <div />
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Reset */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold">Reset</div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button size="sm" variant="outline" onClick={resetSelection} disabled={!selection}>
-                <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reset Selection
-              </Button>
-              <Button size="sm" variant="outline" onClick={resetAll}>
-                <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reset Sheet
-              </Button>
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Profile actions */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold">Profile</div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button size="sm" variant="outline" onClick={exportJson} disabled={!sheet}>
+              <Button size="sm" variant="outline" onClick={exportJson} disabled={!activeProfile}>
                 <Download className="h-3.5 w-3.5 mr-1" /> Export
               </Button>
               <label className="inline-flex">
                 <Button size="sm" variant="outline" asChild>
                   <span>
                     <Upload className="h-3.5 w-3.5 mr-1" /> Import
-                    <input
-                      type="file"
-                      accept="application/json"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) importJson(f);
-                        e.target.value = "";
-                      }}
-                    />
+                    <input type="file" accept="application/json" className="hidden"
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = ""; }} />
                   </span>
                 </Button>
               </label>
-              <Button
-                size="sm"
-                variant="outline"
-                className="col-span-2"
-                onClick={() => setDuplicateOpen(true)}
-                disabled={!printerId || !sheetId}
-              >
-                <Files className="h-3.5 w-3.5 mr-1" /> Duplicate to another printer
+            </div>
+          </div>
+
+          <Separator />
+
+          {/* View controls */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-xs">Zoom</Label>
+              <Select value={String(zoom)} onValueChange={(v) => setZoom(Number(v))}>
+                <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {ZOOM_OPTIONS.map((z) => <SelectItem key={z} value={String(z)}>{Math.round(z * 100)}%</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">Snap</Label>
+              <Select value={String(snap)} onValueChange={(v) => setSnap(Number(v))}>
+                <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {SNAP_OPTIONS.map((s) => (
+                    <SelectItem key={s} value={String(s)}>{s === 0 ? "OFF" : `${s} mm`}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <Separator />
+
+          {/* Selection block */}
+          <SelectionEditor
+            selection={selection}
+            offset={selectedOffset}
+            onChange={setSelectedOffset}
+            snap={snap}
+            onNudge={nudgeSelected}
+            onSelectSheet={() => setSelection({ kind: "sheet" })}
+          />
+
+          <Separator />
+
+          {/* Copy / Paste + Reset */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold">Copy / Paste</div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="sm" variant="outline" onClick={copySelected} disabled={!selection}>
+                <Copy className="h-3.5 w-3.5 mr-1" /> Copy
+              </Button>
+              <Button size="sm" variant="outline" onClick={pasteSelected}
+                disabled={!clipboard || !selection || clipboard.kind !== selection.kind}>
+                <Clipboard className="h-3.5 w-3.5 mr-1" /> Paste
+              </Button>
+            </div>
+            {clipboard && (
+              <div className="text-[10px] text-muted-foreground">
+                Clipboard: {clipboard.kind} ({clipboard.data.x.toFixed(2)}, {clipboard.data.y.toFixed(2)})
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-xs font-semibold">Reset</div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="sm" variant="outline" onClick={resetSelection} disabled={!selection}>
+                <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reset Selected
+              </Button>
+              <Button size="sm" variant="outline" onClick={resetSheet}>
+                <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reset Everything
               </Button>
             </div>
           </div>
@@ -688,16 +638,15 @@ function PrintAlignmentEditor() {
             <SheetCanvas
               sheet={sheet}
               zoom={zoom}
-              offsets={offsets}
+              state={state}
               selection={selection}
               snap={snap}
               onSelect={setSelection}
-              onDragLabel={(r, c, dxMm, dyMm) => {
-                const cur = offsets[cellKey(r, c)] ?? { x: 0, y: 0 };
-                setLabelOffset(r, c, {
-                  x: snapVal(cur.x + dxMm, snap),
-                  y: snapVal(cur.y + dyMm, snap),
-                });
+              onDragLabel={(r, c, dx, dy) => {
+                const cur = state.labels[cellKey(r, c)] ?? ZERO;
+                const nx = snap > 0 ? snapVal(cur.x + dx, snap) : cur.x + dx;
+                const ny = snap > 0 ? snapVal(cur.y + dy, snap) : cur.y + dy;
+                setLabelOffset(r, c, { x: nx, y: ny });
               }}
             />
           ) : (
@@ -706,51 +655,107 @@ function PrintAlignmentEditor() {
         </div>
       </div>
 
-      <DuplicateDialog
-        open={duplicateOpen}
-        onOpenChange={setDuplicateOpen}
+      <ProfileDialog
+        state={profileDlg}
+        onClose={() => setProfileDlg(null)}
+        onCreate={handleCreate}
+        onRename={handleRename}
+        onDuplicate={handleDuplicate}
         printers={printersQ.data ?? []}
-        sourcePrinterId={printerId}
-        sheetId={sheetId}
-        offsets={offsets}
-        onDone={() => toast.success("Duplicated. Switch printer to view.")}
+        sheets={sheetsQ.data ?? []}
+        currentPrinterId={printerId}
+        currentSheetId={sheetId}
+        currentProfileName={activeProfile?.name ?? ""}
       />
     </div>
   );
 }
 
-// ---------- Sheet Canvas ----------
+// ---------------- Selection editor ----------------
+
+function SelectionEditor({
+  selection, offset, onChange, snap, onNudge, onSelectSheet,
+}: {
+  selection: Selection;
+  offset: XY;
+  onChange: (o: XY) => void;
+  snap: number;
+  onNudge: (dx: number, dy: number) => void;
+  onSelectSheet: () => void;
+}) {
+  const step = snap > 0 ? snap : 0.1;
+  const label =
+    !selection ? "Nothing selected"
+    : selection.kind === "sheet" ? "Entire Sheet (blue)"
+    : selection.kind === "row" ? `Row ${selection.r + 1} (green — all columns)`
+    : selection.kind === "col" ? `Column ${selection.c + 1} (orange — all rows)`
+    : `Label R${selection.r + 1} · C${selection.c + 1} (red)`;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="text-xs font-semibold">Selection</div>
+        <Button size="sm" variant="outline" className="h-6 text-[11px] px-2" onClick={onSelectSheet}>
+          <Move className="h-3 w-3 mr-1" /> Select Sheet
+        </Button>
+      </div>
+      <div className="text-xs text-slate-700">{label}</div>
+      {!selection ? (
+        <div className="text-[11px] text-muted-foreground">
+          Click any label, row header, column header, or "Select Sheet".
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-[11px]">X Offset (mm)</Label>
+              <Input type="number" step={step} value={offset.x}
+                onChange={(e) => onChange({ x: Number(e.target.value) || 0, y: offset.y })}
+                className="h-8" />
+            </div>
+            <div>
+              <Label className="text-[11px]">Y Offset (mm)</Label>
+              <Input type="number" step={step} value={offset.y}
+                onChange={(e) => onChange({ x: offset.x, y: Number(e.target.value) || 0 })}
+                className="h-8" />
+            </div>
+          </div>
+          <div>
+            <Label className="text-[11px]">Nudge · arrows ({step}mm) · Shift+arrows (1mm)</Label>
+            <div className="mt-1 grid grid-cols-3 gap-1 w-32">
+              <div />
+              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => onNudge(0, -step)}>↑</Button>
+              <div />
+              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => onNudge(-step, 0)}>←</Button>
+              <div />
+              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => onNudge(step, 0)}>→</Button>
+              <div />
+              <Button size="sm" variant="outline" className="h-7 p-0" onClick={() => onNudge(0, step)}>↓</Button>
+              <div />
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------- Sheet canvas with rulers ----------------
 
 function SheetCanvas({
-  sheet,
-  zoom,
-  offsets,
-  selection,
-  snap,
-  onSelect,
-  onDragLabel,
+  sheet, zoom, state, selection, snap, onSelect, onDragLabel,
 }: {
   sheet: SheetRow;
   zoom: number;
-  offsets: OffsetMap;
-  selection:
-    | { kind: "label"; r: number; c: number }
-    | { kind: "row"; r: number }
-    | { kind: "col"; c: number }
-    | null;
+  state: ProfileState;
+  selection: Selection;
   snap: number;
-  onSelect: (
-    s:
-      | { kind: "label"; r: number; c: number }
-      | { kind: "row"; r: number }
-      | { kind: "col"; c: number }
-      | null,
-  ) => void;
-  onDragLabel: (r: number, c: number, dxMm: number, dyMm: number) => void;
+  onSelect: (s: Selection) => void;
+  onDragLabel: (r: number, c: number, dx: number, dy: number) => void;
 }) {
-  // Base pxPerMm chosen so a full A4 fits at 100% roughly, then multiplied by zoom.
   const basePxPerMm = 2.5;
   const pxPerMm = basePxPerMm * zoom;
+  const RULER = 24;
 
   const paperW = Number(sheet.paper_width_mm);
   const paperH = Number(sheet.paper_height_mm);
@@ -761,113 +766,123 @@ function SheetCanvas({
   const lm = Number(sheet.left_margin_mm);
   const tm = Number(sheet.top_margin_mm);
 
-  // Column/Row headers width in css px
-  const headerSize = 24;
+  const paperWpx = paperW * pxPerMm;
+  const paperHpx = paperH * pxPerMm;
+
+  const sheetSelected = selection?.kind === "sheet";
 
   return (
     <div className="inline-block">
-      <div style={{ paddingLeft: headerSize, paddingTop: headerSize }}>
-        {/* Column headers */}
-        <div
-          style={{
-            marginLeft: 0,
-            display: "flex",
-            marginBottom: 2,
-          }}
-        >
-          {Array.from({ length: sheet.columns }, (_, c) => {
-            const active =
-              selection?.kind === "col" && selection.c === c
-                ? true
-                : selection?.kind === "label" && selection.c === c;
-            const x = (lm + c * (lw + hg)) * pxPerMm;
-            return (
-              <button
-                key={c}
-                onClick={() => onSelect({ kind: "col", c })}
-                className={cn(
-                  "absolute text-[10px] font-medium",
-                  active ? "text-primary" : "text-slate-500",
-                )}
-                style={{
-                  transform: `translate(${x + headerSize}px, 4px)`,
-                  width: lw * pxPerMm,
-                  textAlign: "center",
-                }}
-              >
-                C{c + 1}
-              </button>
-            );
-          })}
-        </div>
+      {/* Top-left corner + top ruler */}
+      <div style={{ display: "flex" }}>
+        <div style={{ width: RULER, height: RULER }} />
+        <Ruler orientation="h" lengthMm={paperW} pxPerMm={pxPerMm} thickness={RULER} />
+      </div>
 
-        {/* Paper + row headers wrapper (relative positioning host) */}
+      <div style={{ display: "flex" }}>
+        {/* Left ruler */}
+        <Ruler orientation="v" lengthMm={paperH} pxPerMm={pxPerMm} thickness={RULER} />
+
+        {/* Column headers over the paper, then paper */}
         <div style={{ position: "relative" }}>
+          {/* Column headers (rendered as overlay above paper) */}
+          <div
+            style={{
+              position: "absolute", left: 0, top: -20,
+              width: paperWpx, height: 18, pointerEvents: "none",
+            }}
+          >
+            {Array.from({ length: sheet.columns }, (_, c) => {
+              const x = (lm + c * (lw + hg)) * pxPerMm;
+              const w = lw * pxPerMm;
+              const active =
+                selection?.kind === "col" && selection.c === c
+                  ? "text-orange-600 bg-orange-100"
+                  : "text-slate-600 hover:bg-slate-100";
+              return (
+                <button
+                  key={c}
+                  onClick={() => onSelect({ kind: "col", c })}
+                  className={cn("absolute text-[10px] font-semibold rounded-sm border border-transparent", active)}
+                  style={{ left: x, width: w, top: 0, height: 18, pointerEvents: "auto" }}
+                >
+                  C{c + 1}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Row headers */}
-          {Array.from({ length: sheet.rows }, (_, r) => {
-            const active =
-              selection?.kind === "row" && selection.r === r
-                ? true
-                : selection?.kind === "label" && selection.r === r;
-            const y = (tm + r * (lh + vg)) * pxPerMm;
-            return (
-              <button
-                key={r}
-                onClick={() => onSelect({ kind: "row", r })}
-                className={cn(
-                  "absolute text-[10px] font-medium",
-                  active ? "text-primary" : "text-slate-500",
-                )}
-                style={{
-                  transform: `translate(-${headerSize - 2}px, ${y}px)`,
-                  height: lh * pxPerMm,
-                  width: headerSize - 4,
-                  textAlign: "right",
-                  lineHeight: `${lh * pxPerMm}px`,
-                }}
-              >
-                R{r + 1}
-              </button>
-            );
-          })}
+          <div style={{ position: "absolute", left: -22, top: 0, width: 20, height: paperHpx, pointerEvents: "none" }}>
+            {Array.from({ length: sheet.rows }, (_, r) => {
+              const y = (tm + r * (lh + vg)) * pxPerMm;
+              const h = lh * pxPerMm;
+              const active =
+                selection?.kind === "row" && selection.r === r
+                  ? "text-green-700 bg-green-100"
+                  : "text-slate-600 hover:bg-slate-100";
+              return (
+                <button
+                  key={r}
+                  onClick={() => onSelect({ kind: "row", r })}
+                  className={cn("absolute text-[10px] font-semibold rounded-sm text-right pr-1", active)}
+                  style={{ top: y, height: h, right: 0, width: 20, lineHeight: `${h}px`, pointerEvents: "auto" }}
+                >
+                  R{r + 1}
+                </button>
+              );
+            })}
+          </div>
 
           {/* Paper */}
           <div
-            className="relative bg-white shadow-lg"
+            className={cn(
+              "relative bg-white shadow-lg border-2 transition-colors",
+              sheetSelected ? "border-blue-500" : "border-transparent",
+            )}
             style={{
-              width: paperW * pxPerMm,
-              height: paperH * pxPerMm,
+              width: paperWpx,
+              height: paperHpx,
               backgroundImage:
                 "linear-gradient(to right, rgba(0,0,0,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.04) 1px, transparent 1px)",
               backgroundSize: `${5 * pxPerMm}px ${5 * pxPerMm}px`,
             }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) onSelect(null);
-            }}
+            onClick={(e) => { if (e.target === e.currentTarget) onSelect(null); }}
           >
             {Array.from({ length: sheet.rows }).map((_, r) =>
               Array.from({ length: sheet.columns }).map((_, c) => {
                 const baseX = lm + c * (lw + hg);
                 const baseY = tm + r * (lh + vg);
-                const off = offsets[cellKey(r, c)] ?? { x: 0, y: 0 };
-                const isSelected =
-                  (selection?.kind === "label" && selection.r === r && selection.c === c) ||
-                  (selection?.kind === "row" && selection.r === r) ||
-                  (selection?.kind === "col" && selection.c === c);
-                const hasOffset = Math.abs(off.x) > 0.0005 || Math.abs(off.y) > 0.0005;
+                const sheetO = state.sheet;
+                const rowO = state.rows[r] ?? ZERO;
+                const colO = state.cols[c] ?? ZERO;
+                const lblO = state.labels[cellKey(r, c)] ?? ZERO;
+                const totX = sheetO.x + rowO.x + colO.x + lblO.x;
+                const totY = sheetO.y + rowO.y + colO.y + lblO.y;
+                const rowSel = selection?.kind === "row" && selection.r === r;
+                const colSel = selection?.kind === "col" && selection.c === c;
+                const lblSel = selection?.kind === "label" && selection.r === r && selection.c === c;
+                const hasLabelOff = !isZero(lblO);
+
+                let ring = "border-slate-400/70 bg-white hover:bg-slate-50";
+                if (lblSel) ring = "border-red-500 bg-red-100/60 ring-2 ring-red-400";
+                else if (rowSel) ring = "border-green-500 bg-green-50";
+                else if (colSel) ring = "border-orange-500 bg-orange-50";
+                else if (sheetSelected) ring = "border-blue-400 bg-blue-50/40";
+                else if (hasLabelOff) ring = "border-amber-500 bg-amber-50/70";
+
                 return (
                   <DraggableLabel
                     key={`${r}:${c}`}
-                    r={r}
-                    c={c}
-                    x={(baseX + off.x) * pxPerMm}
-                    y={(baseY + off.y) * pxPerMm}
+                    r={r} c={c}
+                    x={(baseX + totX) * pxPerMm}
+                    y={(baseY + totY) * pxPerMm}
                     w={lw * pxPerMm}
                     h={lh * pxPerMm}
                     pxPerMm={pxPerMm}
-                    selected={!!isSelected}
-                    hasOffset={hasOffset}
-                    offset={off}
+                    ringClass={ring}
+                    labelOffset={lblO}
+                    totOffset={{ x: totX, y: totY }}
                     onSelect={() => onSelect({ kind: "label", r, c })}
                     onDrag={(dx, dy) => onDragLabel(r, c, dx, dy)}
                     snap={snap}
@@ -882,36 +897,64 @@ function SheetCanvas({
   );
 }
 
+// ---------------- Ruler ----------------
+
+function Ruler({
+  orientation, lengthMm, pxPerMm, thickness,
+}: { orientation: "h" | "v"; lengthMm: number; pxPerMm: number; thickness: number }) {
+  const lengthPx = lengthMm * pxPerMm;
+  const ticks: React.ReactNode[] = [];
+  for (let mm = 0; mm <= lengthMm; mm += 1) {
+    const pos = mm * pxPerMm;
+    const major = mm % 10 === 0;
+    const mid = mm % 5 === 0 && !major;
+    const size = major ? thickness * 0.55 : mid ? thickness * 0.35 : thickness * 0.2;
+    if (orientation === "h") {
+      ticks.push(<div key={mm} className="absolute bg-slate-400" style={{ left: pos, bottom: 0, width: 1, height: size }} />);
+      if (major)
+        ticks.push(
+          <div key={`t${mm}`} className="absolute text-[9px] text-slate-500" style={{ left: pos + 2, top: 2 }}>{mm}</div>,
+        );
+    } else {
+      ticks.push(<div key={mm} className="absolute bg-slate-400" style={{ top: pos, right: 0, height: 1, width: size }} />);
+      if (major)
+        ticks.push(
+          <div key={`t${mm}`} className="absolute text-[9px] text-slate-500"
+            style={{ top: pos + 2, left: 2, writingMode: "vertical-rl" }}>{mm}</div>,
+        );
+    }
+  }
+  return (
+    <div
+      className="relative bg-slate-50 border-slate-300"
+      style={{
+        width: orientation === "h" ? lengthPx : thickness,
+        height: orientation === "h" ? thickness : lengthPx,
+        borderRightWidth: orientation === "v" ? 1 : 0,
+        borderBottomWidth: orientation === "h" ? 1 : 0,
+        borderStyle: "solid",
+      }}
+    >
+      {ticks}
+    </div>
+  );
+}
+
+// ---------------- Draggable label ----------------
+
 function DraggableLabel({
-  r,
-  c,
-  x,
-  y,
-  w,
-  h,
-  pxPerMm,
-  selected,
-  hasOffset,
-  offset,
-  onSelect,
-  onDrag,
-  snap,
+  r, c, x, y, w, h, pxPerMm, ringClass, labelOffset, totOffset, onSelect, onDrag, snap,
 }: {
-  r: number;
-  c: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  pxPerMm: number;
-  selected: boolean;
-  hasOffset: boolean;
-  offset: Offset;
+  r: number; c: number; x: number; y: number; w: number; h: number; pxPerMm: number;
+  ringClass: string;
+  labelOffset: XY;
+  totOffset: XY;
   onSelect: () => void;
   onDrag: (dxMm: number, dyMm: number) => void;
   snap: number;
 }) {
   const dragRef = useRef<{ x: number; y: number; accX: number; accY: number } | null>(null);
+  const [live, setLive] = useState<{ dx: number; dy: number } | null>(null);
 
   function onPointerDown(e: React.PointerEvent) {
     e.stopPropagation();
@@ -921,24 +964,31 @@ function DraggableLabel({
   }
   function onPointerMove(e: React.PointerEvent) {
     if (!dragRef.current) return;
-    const dxPx = e.clientX - dragRef.current.x;
-    const dyPx = e.clientY - dragRef.current.y;
-    const dxMm = dxPx / pxPerMm;
-    const dyMm = dyPx / pxPerMm;
-    // Only apply full snap-step increments
-    const stepX = Math.trunc((dxMm - dragRef.current.accX) / snap) * snap;
-    const stepY = Math.trunc((dyMm - dragRef.current.accY) / snap) * snap;
-    if (stepX !== 0 || stepY !== 0) {
-      onDrag(stepX, stepY);
-      dragRef.current.accX += stepX;
-      dragRef.current.accY += stepY;
+    const dxMm = (e.clientX - dragRef.current.x) / pxPerMm;
+    const dyMm = (e.clientY - dragRef.current.y) / pxPerMm;
+    setLive({ dx: dxMm, dy: dyMm });
+    if (snap <= 0) {
+      const stepX = dxMm - dragRef.current.accX;
+      const stepY = dyMm - dragRef.current.accY;
+      if (Math.abs(stepX) > 0.001 || Math.abs(stepY) > 0.001) {
+        onDrag(stepX, stepY);
+        dragRef.current.accX += stepX;
+        dragRef.current.accY += stepY;
+      }
+    } else {
+      const stepX = Math.trunc((dxMm - dragRef.current.accX) / snap) * snap;
+      const stepY = Math.trunc((dyMm - dragRef.current.accY) / snap) * snap;
+      if (stepX !== 0 || stepY !== 0) {
+        onDrag(stepX, stepY);
+        dragRef.current.accX += stepX;
+        dragRef.current.accY += stepY;
+      }
     }
   }
   function onPointerUp(e: React.PointerEvent) {
     dragRef.current = null;
-    try {
-      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch {}
+    setLive(null);
+    try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch {}
   }
 
   return (
@@ -948,44 +998,20 @@ function DraggableLabel({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       className={cn(
-        "absolute select-none cursor-move flex items-center justify-center",
-        "border transition-colors",
-        selected
-          ? "border-primary bg-primary/10"
-          : hasOffset
-            ? "border-amber-500 bg-amber-50/70"
-            : "border-slate-400/70 bg-white hover:bg-slate-50",
+        "absolute select-none cursor-move flex items-center justify-center border transition-colors",
+        ringClass,
       )}
-      style={{
-        left: x,
-        top: y,
-        width: w,
-        height: h,
-        boxSizing: "border-box",
-      }}
-      title={`R${r + 1} C${c + 1} · X ${offset.x.toFixed(2)} · Y ${offset.y.toFixed(2)} mm`}
+      style={{ left: x, top: y, width: w, height: h, boxSizing: "border-box" }}
+      title={`R${r + 1} C${c + 1} · total X ${totOffset.x.toFixed(2)} Y ${totOffset.y.toFixed(2)} mm`}
     >
-      {/* Safe area */}
-      <div
-        className="absolute border border-dashed border-slate-300/70 pointer-events-none"
-        style={{ inset: Math.min(w, h) * 0.06 }}
-      />
-      {/* Center point */}
-      <div
-        className="absolute rounded-full bg-slate-400 pointer-events-none"
-        style={{
-          width: 3,
-          height: 3,
-          left: "50%",
-          top: "50%",
-          transform: "translate(-50%, -50%)",
-        }}
-      />
+      <div className="absolute border border-dashed border-slate-300/70 pointer-events-none" style={{ inset: Math.min(w, h) * 0.06 }} />
+      <div className="absolute rounded-full bg-slate-500 pointer-events-none"
+        style={{ width: 3, height: 3, left: "50%", top: "50%", transform: "translate(-50%, -50%)" }} />
       <div className="text-[9px] text-slate-500 pointer-events-none leading-tight text-center">
         R{r + 1}·C{c + 1}
-        {hasOffset && (
+        {(!isZero(labelOffset) || live) && (
           <div className="text-amber-700 font-mono">
-            {offset.x.toFixed(2)},{offset.y.toFixed(2)}
+            {(live ? live.dx : labelOffset.x).toFixed(2)},{(live ? live.dy : labelOffset.y).toFixed(2)}
           </div>
         )}
       </div>
@@ -993,111 +1019,108 @@ function DraggableLabel({
   );
 }
 
-// ---------- Duplicate dialog ----------
+// ---------------- Profile dialogs ----------------
 
-function DuplicateDialog({
-  open,
-  onOpenChange,
-  printers,
-  sourcePrinterId,
-  sheetId,
-  offsets,
-  onDone,
+function ProfileDialog({
+  state, onClose, onCreate, onRename, onDuplicate, printers, sheets,
+  currentPrinterId, currentSheetId, currentProfileName,
 }: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
+  state:
+    | { kind: "create" }
+    | { kind: "rename"; id: string; name: string }
+    | { kind: "duplicate" }
+    | null;
+  onClose: () => void;
+  onCreate: (name: string, makeDefault: boolean) => void;
+  onRename: (id: string, name: string) => void;
+  onDuplicate: (targetPrinterId: string, targetSheetId: string, newName: string) => void;
   printers: PrinterRow[];
-  sourcePrinterId: string | null;
-  sheetId: string | null;
-  offsets: OffsetMap;
-  onDone: () => void;
+  sheets: SheetRow[];
+  currentPrinterId: string | null;
+  currentSheetId: string | null;
+  currentProfileName: string;
 }) {
-  const [target, setTarget] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
+  const [makeDefault, setMakeDefault] = useState(true);
+  const [targetPrinter, setTargetPrinter] = useState<string | null>(null);
+  const [targetSheet, setTargetSheet] = useState<string | null>(null);
 
-  async function run() {
-    if (!target || !sheetId) return;
-    setBusy(true);
-    try {
-      const { data: userData } = await supabase.auth.getUser();
-      const userId = userData.user?.id;
-      if (!userId) throw new Error("Not signed in");
-
-      const del = await supabase
-        .from("print_alignment_profiles")
-        .delete()
-        .eq("printer_id", target)
-        .eq("sheet_id", sheetId);
-      if (del.error) throw del.error;
-
-      const rows = Object.entries(offsets)
-        .map(([k, o]) => {
-          const [r, c] = k.split(":").map(Number);
-          return {
-            user_id: userId,
-            printer_id: target,
-            sheet_id: sheetId,
-            row: r,
-            column: c,
-            x_offset_mm: round3(o.x),
-            y_offset_mm: round3(o.y),
-          };
-        })
-        .filter((r) => Math.abs(r.x_offset_mm) > 0.0005 || Math.abs(r.y_offset_mm) > 0.0005);
-      if (rows.length) {
-        const ins = await supabase.from("print_alignment_profiles").insert(rows);
-        if (ins.error) throw ins.error;
-      }
-
-      onOpenChange(false);
-      onDone();
-    } catch (e: any) {
-      toast.error(e?.message ?? "Duplicate failed");
-    } finally {
-      setBusy(false);
+  useEffect(() => {
+    if (!state) return;
+    if (state.kind === "create") { setName("New profile"); setMakeDefault(true); }
+    else if (state.kind === "rename") setName(state.name);
+    else if (state.kind === "duplicate") {
+      setName(`${currentProfileName} copy`);
+      setTargetPrinter(currentPrinterId);
+      setTargetSheet(currentSheetId);
     }
-  }
+  }, [state, currentProfileName, currentPrinterId, currentSheetId]);
+
+  if (!state) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={!!state} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Duplicate alignment profile</DialogTitle>
+          <DialogTitle>
+            {state.kind === "create" && "Create alignment profile"}
+            {state.kind === "rename" && "Rename profile"}
+            {state.kind === "duplicate" && "Duplicate profile"}
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="text-sm text-muted-foreground">
-            Copies the currently-loaded label offsets to another printer for this same sheet.
-            Overwrites any existing offsets on the target.
-          </div>
           <div>
-            <Label className="text-xs">Target printer</Label>
-            <Select value={target ?? ""} onValueChange={setTarget}>
-              <SelectTrigger className="h-9"><SelectValue placeholder="Select printer" /></SelectTrigger>
-              <SelectContent>
-                {printers
-                  .filter((p) => p.id !== sourcePrinterId)
-                  .map((p) => (
-                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+            <Label className="text-xs">Profile name</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
           </div>
+          {state.kind === "create" && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} />
+              Set as default for this printer + sheet
+            </label>
+          )}
+          {state.kind === "duplicate" && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs">Target printer</Label>
+                <Select value={targetPrinter ?? ""} onValueChange={setTargetPrinter}>
+                  <SelectTrigger className="h-9"><SelectValue placeholder="Select" /></SelectTrigger>
+                  <SelectContent>
+                    {printers.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs">Target sheet</Label>
+                <Select value={targetSheet ?? ""} onValueChange={setTargetSheet}>
+                  <SelectTrigger className="h-9"><SelectValue placeholder="Select" /></SelectTrigger>
+                  <SelectContent>
+                    {sheets.map((s) => <SelectItem key={s.id} value={s.id}>{s.sheet_name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={run} disabled={!target || busy}>{busy ? "Copying…" : "Duplicate"}</Button>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={() => {
+              const nm = name.trim();
+              if (!nm) { toast.error("Name required"); return; }
+              if (state.kind === "create") onCreate(nm, makeDefault);
+              else if (state.kind === "rename") onRename(state.id, nm);
+              else if (state.kind === "duplicate") {
+                if (!targetPrinter || !targetSheet) { toast.error("Choose printer + sheet"); return; }
+                onDuplicate(targetPrinter, targetSheet, nm);
+              }
+              onClose();
+            }}
+          >
+            {state.kind === "rename" ? "Rename" : state.kind === "duplicate" ? "Duplicate" : "Create"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
-}
-
-// ---------- helpers ----------
-
-function round3(n: number): number {
-  return Math.round(n * 1000) / 1000;
-}
-function snapVal(n: number, step: number): number {
-  if (step <= 0) return round3(n);
-  return round3(Math.round(n / step) * step);
 }
