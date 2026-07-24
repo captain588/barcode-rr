@@ -282,6 +282,11 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     });
   }
 
+  // Printer Compensation — hardware origin drift, applied once per label
+  // BEFORE per-cell alignment offsets. Never mutates sheet geometry.
+  const hwX = Number(input.hardwareOffset?.xMm) || 0;
+  const hwY = Number(input.hardwareOffset?.yMm) || 0;
+
   let drawn = 0;
   for (let p = 0; p < pages; p++) {
     if (p > 0) doc.addPage([paperW, paperH], chosenOrientation);
@@ -291,10 +296,13 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
         // Calibration: applied once to the grid-derived origin.
         const xCal = x0 * cal.scale + cal.hOffsetMm;
         const yCal = y0 * cal.scale + cal.vOffsetMm;
+        // Hardware compensation (printer origin drift).
+        const xHw = xCal + hwX;
+        const yHw = yCal + hwY;
         // Final per-cell alignment offset (Print Alignment Editor).
         const off = cellOffsetMap.get(`${r}:${c}`);
-        const finalX = off ? xCal + off.x : xCal;
-        const finalY = off ? yCal + off.y : yCal;
+        const finalX = off ? xHw + off.x : xHw;
+        const finalY = off ? yHw + off.y : yHw;
         drawLabel(doc, finalX, finalY, tplW, tplH, objects, product);
         drawn++;
       }
