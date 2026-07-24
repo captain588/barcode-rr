@@ -808,10 +808,13 @@ function PrintWorkspace() {
         barcode: product.barcode,
       };
       const total = Math.max(1, row.labels_printed || row.copies || 1);
+      const cellOffsets = await loadCellOffsets(row.printer_id, sheet.id);
       const doc = generateLabelSheetPdf({
         template, sheet, objects, product: bound,
         productName: product.model_name, totalLabels: total,
         calibration: row.calibration_reference ?? undefined,
+        cellOffsets,
+
         settings: row.print_settings
           ? {
               copies: row.print_settings.copies ?? 1,
