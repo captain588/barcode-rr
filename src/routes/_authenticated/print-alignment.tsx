@@ -36,7 +36,7 @@ import {
   duplicateProfile, type ProfileRow, type ProfileState, type XY,
 } from "@/lib/print-alignment";
 
-export const Route = createFileRoute("/_authenticated/settings/print-alignment")({
+export const Route = createFileRoute("/_authenticated/print-alignment")({
   component: PrintAlignmentEditor,
   head: () => ({
     meta: [

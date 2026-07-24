@@ -17,10 +17,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedTemplatesRouteImport } from './routes/_authenticated/templates'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedProductsRouteImport } from './routes/_authenticated/products'
+import { Route as AuthenticatedPrintAlignmentRouteImport } from './routes/_authenticated/print-alignment'
 import { Route as AuthenticatedPrintRouteImport } from './routes/_authenticated/print'
 import { Route as AuthenticatedLabelSheetsRouteImport } from './routes/_authenticated/label-sheets'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
-import { Route as AuthenticatedSettingsPrintAlignmentRouteImport } from './routes/_authenticated/settings.print-alignment'
 import { Route as AuthenticatedDesignerTemplateIdRouteImport } from './routes/_authenticated/designer.$templateId'
 
 const UnauthorizedRoute = UnauthorizedRouteImport.update({
@@ -62,6 +62,12 @@ const AuthenticatedProductsRoute = AuthenticatedProductsRouteImport.update({
   path: '/products',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPrintAlignmentRoute =
+  AuthenticatedPrintAlignmentRouteImport.update({
+    id: '/print-alignment',
+    path: '/print-alignment',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPrintRoute = AuthenticatedPrintRouteImport.update({
   id: '/print',
   path: '/print',
@@ -78,12 +84,6 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedSettingsPrintAlignmentRoute =
-  AuthenticatedSettingsPrintAlignmentRouteImport.update({
-    id: '/print-alignment',
-    path: '/print-alignment',
-    getParentRoute: () => AuthenticatedSettingsRoute,
-  } as any)
 const AuthenticatedDesignerTemplateIdRoute =
   AuthenticatedDesignerTemplateIdRouteImport.update({
     id: '/designer/$templateId',
@@ -99,11 +99,11 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/print': typeof AuthenticatedPrintRoute
+  '/print-alignment': typeof AuthenticatedPrintAlignmentRoute
   '/products': typeof AuthenticatedProductsRoute
-  '/settings': typeof AuthenticatedSettingsRouteWithChildren
+  '/settings': typeof AuthenticatedSettingsRoute
   '/templates': typeof AuthenticatedTemplatesRoute
   '/designer/$templateId': typeof AuthenticatedDesignerTemplateIdRoute
-  '/settings/print-alignment': typeof AuthenticatedSettingsPrintAlignmentRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -113,11 +113,11 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/print': typeof AuthenticatedPrintRoute
+  '/print-alignment': typeof AuthenticatedPrintAlignmentRoute
   '/products': typeof AuthenticatedProductsRoute
-  '/settings': typeof AuthenticatedSettingsRouteWithChildren
+  '/settings': typeof AuthenticatedSettingsRoute
   '/templates': typeof AuthenticatedTemplatesRoute
   '/designer/$templateId': typeof AuthenticatedDesignerTemplateIdRoute
-  '/settings/print-alignment': typeof AuthenticatedSettingsPrintAlignmentRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -129,11 +129,11 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/_authenticated/print': typeof AuthenticatedPrintRoute
+  '/_authenticated/print-alignment': typeof AuthenticatedPrintAlignmentRoute
   '/_authenticated/products': typeof AuthenticatedProductsRoute
-  '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/templates': typeof AuthenticatedTemplatesRoute
   '/_authenticated/designer/$templateId': typeof AuthenticatedDesignerTemplateIdRoute
-  '/_authenticated/settings/print-alignment': typeof AuthenticatedSettingsPrintAlignmentRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -145,11 +145,11 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/label-sheets'
     | '/print'
+    | '/print-alignment'
     | '/products'
     | '/settings'
     | '/templates'
     | '/designer/$templateId'
-    | '/settings/print-alignment'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -159,11 +159,11 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/label-sheets'
     | '/print'
+    | '/print-alignment'
     | '/products'
     | '/settings'
     | '/templates'
     | '/designer/$templateId'
-    | '/settings/print-alignment'
   id:
     | '__root__'
     | '/'
@@ -174,11 +174,11 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/label-sheets'
     | '/_authenticated/print'
+    | '/_authenticated/print-alignment'
     | '/_authenticated/products'
     | '/_authenticated/settings'
     | '/_authenticated/templates'
     | '/_authenticated/designer/$templateId'
-    | '/_authenticated/settings/print-alignment'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -247,6 +247,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProductsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/print-alignment': {
+      id: '/_authenticated/print-alignment'
+      path: '/print-alignment'
+      fullPath: '/print-alignment'
+      preLoaderRoute: typeof AuthenticatedPrintAlignmentRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/print': {
       id: '/_authenticated/print'
       path: '/print'
@@ -268,13 +275,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/settings/print-alignment': {
-      id: '/_authenticated/settings/print-alignment'
-      path: '/print-alignment'
-      fullPath: '/settings/print-alignment'
-      preLoaderRoute: typeof AuthenticatedSettingsPrintAlignmentRouteImport
-      parentRoute: typeof AuthenticatedSettingsRoute
-    }
     '/_authenticated/designer/$templateId': {
       id: '/_authenticated/designer/$templateId'
       path: '/designer/$templateId'
@@ -285,26 +285,13 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface AuthenticatedSettingsRouteChildren {
-  AuthenticatedSettingsPrintAlignmentRoute: typeof AuthenticatedSettingsPrintAlignmentRoute
-}
-
-const AuthenticatedSettingsRouteChildren: AuthenticatedSettingsRouteChildren = {
-  AuthenticatedSettingsPrintAlignmentRoute:
-    AuthenticatedSettingsPrintAlignmentRoute,
-}
-
-const AuthenticatedSettingsRouteWithChildren =
-  AuthenticatedSettingsRoute._addFileChildren(
-    AuthenticatedSettingsRouteChildren,
-  )
-
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedLabelSheetsRoute: typeof AuthenticatedLabelSheetsRoute
   AuthenticatedPrintRoute: typeof AuthenticatedPrintRoute
+  AuthenticatedPrintAlignmentRoute: typeof AuthenticatedPrintAlignmentRoute
   AuthenticatedProductsRoute: typeof AuthenticatedProductsRoute
-  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedTemplatesRoute: typeof AuthenticatedTemplatesRoute
   AuthenticatedDesignerTemplateIdRoute: typeof AuthenticatedDesignerTemplateIdRoute
 }
@@ -313,8 +300,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedLabelSheetsRoute: AuthenticatedLabelSheetsRoute,
   AuthenticatedPrintRoute: AuthenticatedPrintRoute,
+  AuthenticatedPrintAlignmentRoute: AuthenticatedPrintAlignmentRoute,
   AuthenticatedProductsRoute: AuthenticatedProductsRoute,
-  AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedTemplatesRoute: AuthenticatedTemplatesRoute,
   AuthenticatedDesignerTemplateIdRoute: AuthenticatedDesignerTemplateIdRoute,
 }
