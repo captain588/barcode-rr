@@ -717,6 +717,7 @@ function PrintWorkspace() {
       await new Promise((r) => setTimeout(r, 0));
 
       const cellOffsets = await loadCellOffsets(row.printer_id, sheet.id);
+      const hardwareOffset = await loadHardwareOffset();
       const doc = generateLabelSheetPdf({
         template,
         sheet,
@@ -726,6 +727,7 @@ function PrintWorkspace() {
         totalLabels: totalLabelsHist,
         calibration: row.calibration_reference ?? undefined,
         cellOffsets,
+        hardwareOffset,
 
         settings: row.print_settings
           ? {
