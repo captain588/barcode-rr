@@ -17,6 +17,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedTemplatesRouteImport } from './routes/_authenticated/templates'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedProductsRouteImport } from './routes/_authenticated/products'
+import { Route as AuthenticatedPrinterCompensationRouteImport } from './routes/_authenticated/printer-compensation'
 import { Route as AuthenticatedPrintAlignmentRouteImport } from './routes/_authenticated/print-alignment'
 import { Route as AuthenticatedPrintRouteImport } from './routes/_authenticated/print'
 import { Route as AuthenticatedLabelSheetsRouteImport } from './routes/_authenticated/label-sheets'
@@ -62,6 +63,12 @@ const AuthenticatedProductsRoute = AuthenticatedProductsRouteImport.update({
   path: '/products',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPrinterCompensationRoute =
+  AuthenticatedPrinterCompensationRouteImport.update({
+    id: '/printer-compensation',
+    path: '/printer-compensation',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPrintAlignmentRoute =
   AuthenticatedPrintAlignmentRouteImport.update({
     id: '/print-alignment',
@@ -100,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/print': typeof AuthenticatedPrintRoute
   '/print-alignment': typeof AuthenticatedPrintAlignmentRoute
+  '/printer-compensation': typeof AuthenticatedPrinterCompensationRoute
   '/products': typeof AuthenticatedProductsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/templates': typeof AuthenticatedTemplatesRoute
@@ -114,6 +122,7 @@ export interface FileRoutesByTo {
   '/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/print': typeof AuthenticatedPrintRoute
   '/print-alignment': typeof AuthenticatedPrintAlignmentRoute
+  '/printer-compensation': typeof AuthenticatedPrinterCompensationRoute
   '/products': typeof AuthenticatedProductsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/templates': typeof AuthenticatedTemplatesRoute
@@ -130,6 +139,7 @@ export interface FileRoutesById {
   '/_authenticated/label-sheets': typeof AuthenticatedLabelSheetsRoute
   '/_authenticated/print': typeof AuthenticatedPrintRoute
   '/_authenticated/print-alignment': typeof AuthenticatedPrintAlignmentRoute
+  '/_authenticated/printer-compensation': typeof AuthenticatedPrinterCompensationRoute
   '/_authenticated/products': typeof AuthenticatedProductsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/templates': typeof AuthenticatedTemplatesRoute
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/label-sheets'
     | '/print'
     | '/print-alignment'
+    | '/printer-compensation'
     | '/products'
     | '/settings'
     | '/templates'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/label-sheets'
     | '/print'
     | '/print-alignment'
+    | '/printer-compensation'
     | '/products'
     | '/settings'
     | '/templates'
@@ -175,6 +187,7 @@ export interface FileRouteTypes {
     | '/_authenticated/label-sheets'
     | '/_authenticated/print'
     | '/_authenticated/print-alignment'
+    | '/_authenticated/printer-compensation'
     | '/_authenticated/products'
     | '/_authenticated/settings'
     | '/_authenticated/templates'
@@ -247,6 +260,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProductsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/printer-compensation': {
+      id: '/_authenticated/printer-compensation'
+      path: '/printer-compensation'
+      fullPath: '/printer-compensation'
+      preLoaderRoute: typeof AuthenticatedPrinterCompensationRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/print-alignment': {
       id: '/_authenticated/print-alignment'
       path: '/print-alignment'
@@ -290,6 +310,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLabelSheetsRoute: typeof AuthenticatedLabelSheetsRoute
   AuthenticatedPrintRoute: typeof AuthenticatedPrintRoute
   AuthenticatedPrintAlignmentRoute: typeof AuthenticatedPrintAlignmentRoute
+  AuthenticatedPrinterCompensationRoute: typeof AuthenticatedPrinterCompensationRoute
   AuthenticatedProductsRoute: typeof AuthenticatedProductsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedTemplatesRoute: typeof AuthenticatedTemplatesRoute
@@ -301,6 +322,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLabelSheetsRoute: AuthenticatedLabelSheetsRoute,
   AuthenticatedPrintRoute: AuthenticatedPrintRoute,
   AuthenticatedPrintAlignmentRoute: AuthenticatedPrintAlignmentRoute,
+  AuthenticatedPrinterCompensationRoute: AuthenticatedPrinterCompensationRoute,
   AuthenticatedProductsRoute: AuthenticatedProductsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedTemplatesRoute: AuthenticatedTemplatesRoute,
