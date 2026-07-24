@@ -113,7 +113,9 @@ function PrintAlignmentEditor() {
   const [history, setHistory] = useState<ProfileState[]>([]);
   const [future, setFuture] = useState<ProfileState[]>([]);
 
+  const [mode, setMode] = useState<"sheet" | "row" | "col" | "label">("label");
   const [selection, setSelection] = useState<Selection>(null);
+  const [hover, setHover] = useState<{ r: number; c: number } | null>(null);
   const [clipboard, setClipboard] = useState<Clipboard>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [snap, setSnap] = useState<number>(0.1);
