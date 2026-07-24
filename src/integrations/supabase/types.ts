@@ -14,6 +14,107 @@ export type Database = {
   }
   public: {
     Tables: {
+      alignment_offsets: {
+        Row: {
+          col_idx: number | null
+          created_at: string
+          id: string
+          profile_id: string
+          row_idx: number | null
+          scope: string
+          updated_at: string
+          user_id: string
+          x_mm: number
+          y_mm: number
+        }
+        Insert: {
+          col_idx?: number | null
+          created_at?: string
+          id?: string
+          profile_id: string
+          row_idx?: number | null
+          scope: string
+          updated_at?: string
+          user_id: string
+          x_mm?: number
+          y_mm?: number
+        }
+        Update: {
+          col_idx?: number | null
+          created_at?: string
+          id?: string
+          profile_id?: string
+          row_idx?: number | null
+          scope?: string
+          updated_at?: string
+          user_id?: string
+          x_mm?: number
+          y_mm?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alignment_offsets_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "alignment_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alignment_profiles: {
+        Row: {
+          created_at: string
+          id: string
+          is_default: boolean
+          name: string
+          printer_id: string
+          sheet_id: string
+          sheet_x_mm: number
+          sheet_y_mm: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          name: string
+          printer_id: string
+          sheet_id: string
+          sheet_x_mm?: number
+          sheet_y_mm?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          name?: string
+          printer_id?: string
+          sheet_id?: string
+          sheet_x_mm?: number
+          sheet_y_mm?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alignment_profiles_printer_id_fkey"
+            columns: ["printer_id"]
+            isOneToOne: false
+            referencedRelation: "printers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alignment_profiles_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "label_sheets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       application_settings: {
         Row: {
           company_logo: string | null
@@ -179,60 +280,6 @@ export type Database = {
           {
             foreignKeyName: "label_templates_label_sheet_id_fkey"
             columns: ["label_sheet_id"]
-            isOneToOne: false
-            referencedRelation: "label_sheets"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      print_alignment_profiles: {
-        Row: {
-          column: number
-          created_at: string
-          id: string
-          printer_id: string
-          row: number
-          sheet_id: string
-          updated_at: string
-          user_id: string
-          x_offset_mm: number
-          y_offset_mm: number
-        }
-        Insert: {
-          column: number
-          created_at?: string
-          id?: string
-          printer_id: string
-          row: number
-          sheet_id: string
-          updated_at?: string
-          user_id: string
-          x_offset_mm?: number
-          y_offset_mm?: number
-        }
-        Update: {
-          column?: number
-          created_at?: string
-          id?: string
-          printer_id?: string
-          row?: number
-          sheet_id?: string
-          updated_at?: string
-          user_id?: string
-          x_offset_mm?: number
-          y_offset_mm?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "print_alignment_profiles_printer_id_fkey"
-            columns: ["printer_id"]
-            isOneToOne: false
-            referencedRelation: "printers"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "print_alignment_profiles_sheet_id_fkey"
-            columns: ["sheet_id"]
             isOneToOne: false
             referencedRelation: "label_sheets"
             referencedColumns: ["id"]
