@@ -1080,6 +1080,8 @@ function DraggableLabel({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onMouseEnter={() => onHover?.(true)}
+      onMouseLeave={() => onHover?.(false)}
       className={cn(
         "absolute select-none cursor-move flex items-center justify-center border transition-colors",
         ringClass,
