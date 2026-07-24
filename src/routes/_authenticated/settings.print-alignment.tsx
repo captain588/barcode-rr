@@ -64,7 +64,7 @@ export const Route = createFileRoute("/_authenticated/settings/print-alignment")
 
 type PrinterRow = {
   id: string;
-  printer_name: string;
+  name: string;
   status?: string | null;
 };
 
@@ -122,8 +122,8 @@ function PrintAlignmentEditor() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("printers")
-        .select("id, printer_name, status")
-        .order("printer_name");
+        .select("id, name, status")
+        .order("name");
       if (error) throw error;
       return (data ?? []) as PrinterRow[];
     },
@@ -455,7 +455,7 @@ function PrintAlignmentEditor() {
               <SelectContent>
                 {printersQ.data?.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
-                    {p.printer_name}
+                    {p.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1077,7 +1077,7 @@ function DuplicateDialog({
                 {printers
                   .filter((p) => p.id !== sourcePrinterId)
                   .map((p) => (
-                    <SelectItem key={p.id} value={p.id}>{p.printer_name}</SelectItem>
+                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                   ))}
               </SelectContent>
             </Select>
