@@ -370,7 +370,7 @@ function PrintAlignmentEditor() {
     const printer = printersQ.data?.find((p) => p.id === printerId);
     const payload = {
       version: 1,
-      printer: printer?.printer_name ?? printerId,
+      printer: printer?.name ?? printerId,
       sheet: sheet.sheet_name,
       rows: sheet.rows,
       columns: sheet.columns,
