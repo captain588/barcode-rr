@@ -475,6 +475,7 @@ function PrintWorkspace() {
         activePrinter?.id ?? null,
         activeSheet.id,
       );
+      const hardwareOffset = await loadHardwareOffset();
       const t0 = performance.now();
 
       const doc = generateLabelSheetPdf({
