@@ -590,6 +590,41 @@ function PrintAlignmentEditor() {
 
           <Separator />
 
+          {/* Selection mode */}
+          <div className="space-y-1">
+            <Label className="text-xs">Selection Mode</Label>
+            <div className="grid grid-cols-4 gap-1 rounded-md border p-0.5 bg-slate-50">
+              {([
+                ["sheet", "Sheet", "text-blue-700"],
+                ["row", "Row", "text-green-700"],
+                ["col", "Column", "text-orange-700"],
+                ["label", "Label", "text-red-700"],
+              ] as const).map(([m, lbl, tone]) => (
+                <button
+                  key={m}
+                  onClick={() => {
+                    setMode(m);
+                    setSelection(m === "sheet" ? { kind: "sheet" } : null);
+                  }}
+                  className={cn(
+                    "text-[11px] font-semibold rounded px-1 py-1 transition",
+                    mode === m ? `bg-white shadow-sm ${tone}` : "text-slate-500 hover:text-slate-800",
+                  )}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <div className="text-[10px] text-muted-foreground">
+              {mode === "sheet" && "Click anywhere → whole sheet."}
+              {mode === "row" && "Hover a row → highlight. Click → select row."}
+              {mode === "col" && "Hover a column → highlight. Click → select column."}
+              {mode === "label" && "Click a single label."}
+            </div>
+          </div>
+
+          <Separator />
+
           {/* Selection block */}
           <SelectionEditor
             selection={selection}
@@ -597,10 +632,11 @@ function PrintAlignmentEditor() {
             onChange={setSelectedOffset}
             snap={snap}
             onNudge={nudgeSelected}
-            onSelectSheet={() => setSelection({ kind: "sheet" })}
+            onSelectSheet={() => { setMode("sheet"); setSelection({ kind: "sheet" }); }}
           />
 
           <Separator />
+
 
           {/* Copy / Paste + Reset */}
           <div className="space-y-2">
