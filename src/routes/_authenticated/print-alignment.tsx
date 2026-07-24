@@ -678,19 +678,45 @@ function PrintAlignmentEditor() {
               zoom={zoom}
               state={state}
               selection={selection}
+              mode={mode}
+              hover={hover}
               snap={snap}
-              onSelect={setSelection}
-              onDragLabel={(r, c, dx, dy) => {
-                const cur = state.labels[cellKey(r, c)] ?? ZERO;
-                const nx = snap > 0 ? snapVal(cur.x + dx, snap) : cur.x + dx;
-                const ny = snap > 0 ? snapVal(cur.y + dy, snap) : cur.y + dy;
-                setLabelOffset(r, c, { x: nx, y: ny });
+              onHover={setHover}
+              onSelectCell={(r, c) => {
+                if (mode === "sheet") setSelection({ kind: "sheet" });
+                else if (mode === "row") setSelection({ kind: "row", r });
+                else if (mode === "col") setSelection({ kind: "col", c });
+                else setSelection({ kind: "label", r, c });
+              }}
+              onSelectRow={(r) => { setMode("row"); setSelection({ kind: "row", r }); }}
+              onSelectCol={(c) => { setMode("col"); setSelection({ kind: "col", c }); }}
+              onDragCell={(r, c, dx, dy) => {
+                // Route drag to whichever level the current selection represents.
+                // Default to the current mode when nothing is selected yet.
+                const kind = selection?.kind ?? mode;
+                const applySnap = (n: number) => (snap > 0 ? snapVal(n, snap) : n);
+                if (kind === "sheet") {
+                  const cur = state.sheet;
+                  setSheetOffset({ x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                } else if (kind === "row") {
+                  const rr = selection?.kind === "row" ? selection.r : r;
+                  const cur = state.rows[rr] ?? ZERO;
+                  setRowOffset(rr, { x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                } else if (kind === "col") {
+                  const cc = selection?.kind === "col" ? selection.c : c;
+                  const cur = state.cols[cc] ?? ZERO;
+                  setColOffset(cc, { x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                } else {
+                  const cur = state.labels[cellKey(r, c)] ?? ZERO;
+                  setLabelOffset(r, c, { x: applySnap(cur.x + dx), y: applySnap(cur.y + dy) });
+                }
               }}
             />
           ) : (
             <div className="text-sm text-muted-foreground">Select a label sheet to begin.</div>
           )}
         </div>
+
       </div>
 
       <ProfileDialog
