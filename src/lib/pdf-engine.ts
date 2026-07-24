@@ -255,25 +255,39 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
     scale: Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1,
   };
 
+  // Build a fast lookup of per-cell alignment offsets. Applied as the FINAL
+  // positioning layer, after the Sheet Master grid formula and printer
+  // calibration. Never mutates sheet geometry or template coordinates.
+  const cellOffsetMap = new Map<string, { x: number; y: number }>();
+  for (const o of input.cellOffsets ?? []) {
+    const x = Number(o.xMm);
+    const y = Number(o.yMm);
+    if (!Number.isFinite(x) && !Number.isFinite(y)) continue;
+    cellOffsetMap.set(`${o.row}:${o.column}`, {
+      x: Number.isFinite(x) ? x : 0,
+      y: Number.isFinite(y) ? y : 0,
+    });
+  }
+
   let drawn = 0;
   for (let p = 0; p < pages; p++) {
     if (p > 0) doc.addPage([paperW, paperH], chosenOrientation);
     for (let r = 0; r < geometry.rows && drawn < total; r++) {
       for (let c = 0; c < geometry.columns && drawn < total; c++) {
-        // The Sheet Master is the only positioning source of truth. Every label
-        // uses X = leftMargin + col * (labelWidth + hGap) and Y = topMargin + row * (labelHeight + vGap).
-        // Objects are then drawn at their saved designer coordinates relative to this label origin.
         const { x: x0, y: y0 } = getLabelPosition(geometry, r, c);
-        // Calibration pipeline: scale the grid-derived origin, then apply
-        // the printer's H/V offset. Applied exactly once, only to the label
-        // origin — template coordinates and barcode positions are untouched.
+        // Calibration: applied once to the grid-derived origin.
         const xCal = x0 * cal.scale + cal.hOffsetMm;
         const yCal = y0 * cal.scale + cal.vOffsetMm;
-        drawLabel(doc, xCal, yCal, tplW, tplH, objects, product);
+        // Final per-cell alignment offset (Print Alignment Editor).
+        const off = cellOffsetMap.get(`${r}:${c}`);
+        const finalX = off ? xCal + off.x : xCal;
+        const finalY = off ? yCal + off.y : yCal;
+        drawLabel(doc, finalX, finalY, tplW, tplH, objects, product);
         drawn++;
       }
     }
   }
+
 
   if (drawn !== total) {
     throw new Error(
