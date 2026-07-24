@@ -42,6 +42,8 @@ import { cn } from "@/lib/utils";
 import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
 import { PdfPreviewDialog, type PdfPreviewInfo } from "@/components/print/PdfPreviewDialog";
 import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
+import { loadCellOffsets } from "@/lib/print-alignment";
+
 import {
   PrinterManagerDialog,
   type PrinterRow,
