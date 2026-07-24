@@ -814,11 +814,13 @@ function PrintWorkspace() {
       };
       const total = Math.max(1, row.labels_printed || row.copies || 1);
       const cellOffsets = await loadCellOffsets(row.printer_id, sheet.id);
+      const hardwareOffset = await loadHardwareOffset();
       const doc = generateLabelSheetPdf({
         template, sheet, objects, product: bound,
         productName: product.model_name, totalLabels: total,
         calibration: row.calibration_reference ?? undefined,
         cellOffsets,
+        hardwareOffset,
 
         settings: row.print_settings
           ? {
