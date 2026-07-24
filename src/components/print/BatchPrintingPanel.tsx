@@ -48,6 +48,8 @@ import {
 import { cn } from "@/lib/utils";
 
 import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
+import { loadCellOffsets } from "@/lib/print-alignment";
+
 import type { PrinterRow } from "@/components/print/PrinterManagerDialog";
 import type { DesignObject } from "@/components/designer/types";
 import type { BoundProduct } from "@/components/designer/productBinding";
