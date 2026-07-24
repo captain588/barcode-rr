@@ -490,6 +490,8 @@ function PrintWorkspace() {
               scale: Number(activePrinter.scale) || 1,
             }
           : undefined,
+        cellOffsets,
+
         settings: {
           copies: settingsCopies,
           autoRotate,
