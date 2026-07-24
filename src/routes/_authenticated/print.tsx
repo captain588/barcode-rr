@@ -470,7 +470,12 @@ function PrintWorkspace() {
     try {
       // Yield to UI, then run generation (sync CPU work).
       await new Promise((r) => setTimeout(r, 0));
+      const cellOffsets = await loadCellOffsets(
+        activePrinter?.id ?? null,
+        activeSheet.id,
+      );
       const t0 = performance.now();
+
       const doc = generateLabelSheetPdf({
         template: activeTemplate,
         sheet: activeSheet,
