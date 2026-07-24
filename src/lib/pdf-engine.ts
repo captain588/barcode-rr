@@ -68,6 +68,18 @@ export type PdfCellOffset = {
   yMm: number;
 };
 
+/**
+ * Printer Compensation — hardware-level shift in millimeters applied to
+ * every label origin exactly once, BEFORE the alignment (sheet/row/column/
+ * label) offsets. Compensates for a printer's own hardware origin drift
+ * without touching sheet geometry, template coordinates, barcode positions,
+ * or the grid engine.
+ */
+export type PdfHardwareOffset = {
+  xMm: number;
+  yMm: number;
+};
+
 export type PdfInputs = {
   template: PdfTemplate;
   sheet: PdfSheet;
@@ -77,6 +89,7 @@ export type PdfInputs = {
   totalLabels: number;
   softwareVersion?: string;
   calibration?: PdfCalibration;
+  hardwareOffset?: PdfHardwareOffset;
   /**
    * Final positioning layer — per-cell (row, column) offsets in mm applied
    * AFTER the Sheet Master grid formula and printer calibration. Sheet
