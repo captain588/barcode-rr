@@ -36,7 +36,7 @@ import {
   duplicateProfile, type ProfileRow, type ProfileState, type XY,
 } from "@/lib/print-alignment";
 
-export const Route = createFileRoute("/_authenticated/settings/print-alignment")({
+export const Route = createFileRoute("/_authenticated/print-alignment")({
   component: PrintAlignmentEditor,
   head: () => ({
     meta: [
@@ -450,7 +450,7 @@ function PrintAlignmentEditor() {
     <div className="h-full flex flex-col bg-slate-50">
       {/* Top bar */}
       <div className="h-12 shrink-0 border-b bg-white flex items-center px-4 gap-3">
-        <Link to="/settings" className="text-slate-500 hover:text-slate-900">
+        <Link to="/dashboard" className="text-slate-500 hover:text-slate-900">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div className="font-semibold text-sm">Print Alignment Editor</div>

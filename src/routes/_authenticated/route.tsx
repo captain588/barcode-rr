@@ -13,6 +13,7 @@ import {
   Search,
   User as UserIcon,
   LayoutGrid,
+  Crosshair,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,6 +63,7 @@ const NAV: NavItem[] = [
   { to: "/templates", label: "Label Designer", icon: PenTool, enabled: true },
   { to: "/label-sheets", label: "Label Sheets", icon: LayoutGrid, enabled: true },
   { to: "/print", label: "Print", icon: Printer, enabled: true },
+  { to: "/print-alignment", label: "Print Alignment", icon: Crosshair, enabled: true },
   { to: "/settings", label: "Settings", icon: SettingsIcon, enabled: true },
 ];
 
