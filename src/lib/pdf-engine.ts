@@ -403,8 +403,137 @@ export function generateCalibrationPdf(sheet: PdfSheet): jsPDF {
   return doc;
 }
 
+// ----------- Printer Compensation Test Sheet -----------
+//
+// Full-page hardware calibration reference. Draws:
+//   • Corner crosses (TL, TR, BL, BR) with coordinate labels
+//   • Center cross
+//   • Millimetre rulers along top and left edges
+//   • Printable-area border (10 mm inset)
+//   • 10 mm reference grid
+// The hardware compensation offset is applied so the operator can visually
+// confirm the shift on the physical page. This page is used ONLY for
+// hardware calibration and never for label output.
+export function generatePrinterCompensationTestPdf(
+  sheet: PdfSheet,
+  hardware: PdfHardwareOffset = { xMm: 0, yMm: 0 },
+): jsPDF {
+  const paperW = Number(sheet.paper_width_mm);
+  const paperH = Number(sheet.paper_height_mm);
+  const orientation: "portrait" | "landscape" =
+    paperW > paperH ? "landscape" : "portrait";
+  const doc = new jsPDF({ unit: "mm", format: [paperW, paperH], orientation, compress: true });
+  doc.setProperties({
+    title: "LabelForge — Printer Compensation Test Sheet",
+    creator: "LabelForge",
+    author: "LabelForge",
+  });
+
+  const dx = Number(hardware.xMm) || 0;
+  const dy = Number(hardware.yMm) || 0;
+  const inset = 10; // mm — printable area frame
+  const armLen = 12; // mm — cross arm length
+
+  const drawCross = (cx: number, cy: number, label: string) => {
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.line(cx - armLen / 2 + dx, cy + dy, cx + armLen / 2 + dx, cy + dy);
+    doc.line(cx + dx, cy - armLen / 2 + dy, cx + dx, cy + armLen / 2 + dy);
+    doc.circle(cx + dx, cy + dy, 1.6, "S");
+    doc.setFontSize(7);
+    doc.setTextColor(60, 60, 60);
+    doc.text(
+      `${label}  (${cx.toFixed(1)}, ${cy.toFixed(1)}) mm`,
+      cx + dx + 3,
+      cy + dy - 3,
+    );
+  };
+
+  // Reference grid (every 10 mm) — light gray, shifted by hardware offset.
+  doc.setDrawColor(220, 220, 220);
+  doc.setLineWidth(0.1);
+  for (let x = 0; x <= paperW; x += 10) {
+    doc.line(x + dx, dy, x + dx, paperH + dy);
+  }
+  for (let y = 0; y <= paperH; y += 10) {
+    doc.line(dx, y + dy, paperW + dx, y + dy);
+  }
+
+  // Printable-area border (10 mm inset) — shifted.
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.4);
+  doc.rect(inset + dx, inset + dy, paperW - 2 * inset, paperH - 2 * inset);
+
+  // Corner + center crosses.
+  drawCross(inset, inset, "TL");
+  drawCross(paperW - inset, inset, "TR");
+  drawCross(inset, paperH - inset, "BL");
+  drawCross(paperW - inset, paperH - inset, "BR");
+  drawCross(paperW / 2, paperH / 2, "C");
+
+  // Millimetre rulers (top + left edges, in printable area).
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.15);
+  const rulerLenX = paperW - 2 * inset;
+  const rulerLenY = paperH - 2 * inset;
+  const ry = inset + 6 + dy;
+  const rx = inset + 6 + dx;
+  // Top ruler
+  doc.line(inset + dx, ry, inset + rulerLenX + dx, ry);
+  for (let mm = 0; mm <= rulerLenX; mm++) {
+    const h = mm % 10 === 0 ? 3 : mm % 5 === 0 ? 2 : 1;
+    doc.line(inset + mm + dx, ry, inset + mm + dx, ry + h);
+    if (mm % 10 === 0) {
+      doc.setFontSize(5);
+      doc.setTextColor(80, 80, 80);
+      doc.text(`${mm}`, inset + mm + dx, ry + 6, { align: "center" });
+    }
+  }
+  // Left ruler
+  doc.line(rx, inset + dy, rx, inset + rulerLenY + dy);
+  for (let mm = 0; mm <= rulerLenY; mm++) {
+    const h = mm % 10 === 0 ? 3 : mm % 5 === 0 ? 2 : 1;
+    doc.line(rx, inset + mm + dy, rx + h, inset + mm + dy);
+    if (mm % 10 === 0) {
+      doc.setFontSize(5);
+      doc.setTextColor(80, 80, 80);
+      doc.text(`${mm}`, rx - 2, inset + mm + dy + 1.5, { align: "right" });
+    }
+  }
+
+  // Header block
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  doc.text("Printer Compensation Test Sheet", paperW / 2 + dx, paperH / 2 - 14 + dy, {
+    align: "center",
+  });
+  doc.setFontSize(9);
+  doc.setTextColor(70, 70, 70);
+  doc.text(
+    `Paper: ${paperW.toFixed(1)} × ${paperH.toFixed(1)} mm    Hardware Offset: X ${dx.toFixed(2)} mm, Y ${dy.toFixed(2)} mm`,
+    paperW / 2 + dx,
+    paperH / 2 - 8 + dy,
+    { align: "center" },
+  );
+  doc.setFontSize(8);
+  doc.setTextColor(90, 90, 90);
+  const notes = [
+    "1. Print this page at 100% actual size (no fit-to-page / shrink).",
+    "2. Measure the printed crosses against the paper edge with a ruler.",
+    "3. Adjust Hardware X / Y offset until all crosses land at the marked mm coordinates.",
+    "4. The label design and sheet geometry are never modified — only the printer origin is compensated.",
+  ];
+  notes.forEach((t, i) => {
+    doc.text(t, paperW / 2 + dx, paperH / 2 + i * 5 + dy, { align: "center" });
+  });
+
+  return doc;
+}
+
 
 // ----------- label & object drawing -----------
+
+
 
 function drawLabel(
   doc: jsPDF,
