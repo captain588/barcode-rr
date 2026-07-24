@@ -457,6 +457,42 @@ export type Database = {
           },
         ]
       }
+      printer_compensation_profiles: {
+        Row: {
+          created_at: string
+          h_offset_mm: number
+          id: string
+          is_default: boolean
+          name: string
+          notes: string | null
+          updated_at: string
+          user_id: string
+          v_offset_mm: number
+        }
+        Insert: {
+          created_at?: string
+          h_offset_mm?: number
+          id?: string
+          is_default?: boolean
+          name: string
+          notes?: string | null
+          updated_at?: string
+          user_id: string
+          v_offset_mm?: number
+        }
+        Update: {
+          created_at?: string
+          h_offset_mm?: number
+          id?: string
+          is_default?: boolean
+          name?: string
+          notes?: string | null
+          updated_at?: string
+          user_id?: string
+          v_offset_mm?: number
+        }
+        Relationships: []
+      }
       printers: {
         Row: {
           calibrated: boolean

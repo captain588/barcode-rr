@@ -43,6 +43,7 @@ import { PrintLabelRenderer } from "@/components/print/PrintLabelRenderer";
 import { PdfPreviewDialog, type PdfPreviewInfo } from "@/components/print/PdfPreviewDialog";
 import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
 import { loadCellOffsets } from "@/lib/print-alignment";
+import { loadHardwareOffset } from "@/lib/printer-compensation";
 
 import {
   PrinterManagerDialog,
@@ -474,6 +475,7 @@ function PrintWorkspace() {
         activePrinter?.id ?? null,
         activeSheet.id,
       );
+      const hardwareOffset = await loadHardwareOffset();
       const t0 = performance.now();
 
       const doc = generateLabelSheetPdf({
@@ -491,6 +493,7 @@ function PrintWorkspace() {
             }
           : undefined,
         cellOffsets,
+        hardwareOffset,
 
         settings: {
           copies: settingsCopies,
@@ -714,6 +717,7 @@ function PrintWorkspace() {
       await new Promise((r) => setTimeout(r, 0));
 
       const cellOffsets = await loadCellOffsets(row.printer_id, sheet.id);
+      const hardwareOffset = await loadHardwareOffset();
       const doc = generateLabelSheetPdf({
         template,
         sheet,
@@ -723,6 +727,7 @@ function PrintWorkspace() {
         totalLabels: totalLabelsHist,
         calibration: row.calibration_reference ?? undefined,
         cellOffsets,
+        hardwareOffset,
 
         settings: row.print_settings
           ? {
@@ -809,11 +814,13 @@ function PrintWorkspace() {
       };
       const total = Math.max(1, row.labels_printed || row.copies || 1);
       const cellOffsets = await loadCellOffsets(row.printer_id, sheet.id);
+      const hardwareOffset = await loadHardwareOffset();
       const doc = generateLabelSheetPdf({
         template, sheet, objects, product: bound,
         productName: product.model_name, totalLabels: total,
         calibration: row.calibration_reference ?? undefined,
         cellOffsets,
+        hardwareOffset,
 
         settings: row.print_settings
           ? {

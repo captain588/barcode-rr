@@ -49,6 +49,7 @@ import { cn } from "@/lib/utils";
 
 import { generateLabelSheetPdf, validatePdfInputs } from "@/lib/pdf-engine";
 import { loadCellOffsets } from "@/lib/print-alignment";
+import { loadHardwareOffset } from "@/lib/printer-compensation";
 
 import type { PrinterRow } from "@/components/print/PrinterManagerDialog";
 import type { DesignObject } from "@/components/designer/types";
@@ -450,6 +451,7 @@ export function BatchPrintingPanel({
         if (!pre.ok) throw new Error(pre.message);
 
         const cellOffsets = await loadCellOffsets(activePrinter.id, sheet.id);
+        const hardwareOffset = await loadHardwareOffset();
         const doc = generateLabelSheetPdf({
           template,
           sheet,
@@ -463,6 +465,7 @@ export function BatchPrintingPanel({
             scale: Number(activePrinter.scale) || 1,
           },
           cellOffsets,
+          hardwareOffset,
           settings: { copies: 1, autoRotate: true, orientation: "auto", fitPage: false, collate: true },
         });
 
