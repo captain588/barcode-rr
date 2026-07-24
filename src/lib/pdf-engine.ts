@@ -61,6 +61,13 @@ export type PdfPrintSettings = {
   collate?: boolean;      // metadata only; whole doc always emitted once
 };
 
+export type PdfCellOffset = {
+  row: number;
+  column: number;
+  xMm: number;
+  yMm: number;
+};
+
 export type PdfInputs = {
   template: PdfTemplate;
   sheet: PdfSheet;
@@ -70,8 +77,15 @@ export type PdfInputs = {
   totalLabels: number;
   softwareVersion?: string;
   calibration?: PdfCalibration;
+  /**
+   * Final positioning layer — per-cell (row, column) offsets in mm applied
+   * AFTER the Sheet Master grid formula and printer calibration. Sheet
+   * geometry, template coordinates and barcode positions are never modified.
+   */
+  cellOffsets?: PdfCellOffset[];
   settings?: PdfPrintSettings;
 };
+
 
 
 export type PdfValidation = { ok: boolean; message: string };
