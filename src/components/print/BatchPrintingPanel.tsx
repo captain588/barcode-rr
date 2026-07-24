@@ -451,6 +451,7 @@ export function BatchPrintingPanel({
         if (!pre.ok) throw new Error(pre.message);
 
         const cellOffsets = await loadCellOffsets(activePrinter.id, sheet.id);
+        const hardwareOffset = await loadHardwareOffset();
         const doc = generateLabelSheetPdf({
           template,
           sheet,
@@ -464,6 +465,7 @@ export function BatchPrintingPanel({
             scale: Number(activePrinter.scale) || 1,
           },
           cellOffsets,
+          hardwareOffset,
           settings: { copies: 1, autoRotate: true, orientation: "auto", fitPage: false, collate: true },
         });
 
