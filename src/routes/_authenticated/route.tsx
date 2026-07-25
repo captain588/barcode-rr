@@ -1,4 +1,5 @@
 import { createFileRoute, redirect, Outlet, Link, useRouterState, useNavigate } from "@tanstack/react-router";
+import roveLogo from "@/assets/rove-label-logo.png.asset.json";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
