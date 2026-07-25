@@ -144,11 +144,9 @@ function AuthenticatedLayout() {
       {/* HEADER */}
       <header className="h-14 shrink-0 border-b border-slate-200 bg-white flex items-center px-4 gap-4 shadow-sm">
         <Link to="/dashboard" className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center">
-            <ScanBarcode className="h-5 w-5 text-primary-foreground" />
-          </div>
+          <img src={roveLogo.url} alt="ROVE LABEL" className="h-9 w-auto object-contain" />
           <div className="leading-tight">
-            <div className="text-sm font-semibold">ROVE LABEL</div>
+            <div className="text-sm font-semibold tracking-wide">ROVE LABEL</div>
             <div className="text-[10px] text-muted-foreground">{companyName}</div>
           </div>
         </Link>
