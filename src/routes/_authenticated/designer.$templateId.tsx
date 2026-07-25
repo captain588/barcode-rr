@@ -29,7 +29,7 @@ export const Route = createFileRoute("/_authenticated/designer/$templateId")({
   component: DesignerPage,
   head: () => ({
     meta: [
-      { title: "Label Designer — LabelForge" },
+      { title: "Label Designer — ROVE LABEL" },
       { name: "description", content: "Visual label designer workspace for the selected template." },
     ],
   }),

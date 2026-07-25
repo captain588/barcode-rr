@@ -84,7 +84,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Fast desktop-grade barcode label printing for manufacturing floors. Design, manage, and print product labels in a few clicks.",
       },
-      { name: "author", content: "LabelForge" },
+      { name: "author", content: "ROVE LABEL" },
       { property: "og:title", content: "RR Label" },
       {
         property: "og:description",

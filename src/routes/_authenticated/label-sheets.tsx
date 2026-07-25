@@ -47,7 +47,7 @@ export const Route = createFileRoute("/_authenticated/label-sheets")({
   component: LabelSheetsPage,
   head: () => ({
     meta: [
-      { title: "Label Sheets · LabelForge" },
+      { title: "Label Sheets · ROVE LABEL" },
       { name: "description", content: "Manage label sheet layouts used for printing." },
     ],
   }),

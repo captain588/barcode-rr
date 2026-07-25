@@ -66,13 +66,13 @@ export const Route = createFileRoute("/_authenticated/print")({
   component: PrintWorkspace,
   head: () => ({
     meta: [
-      { title: "Print — LabelForge" },
+      { title: "Print — ROVE LABEL" },
       {
         name: "description",
         content:
           "Fast production printing: pick a product, verify the label, and send to the printer in seconds.",
       },
-      { property: "og:title", content: "Print — LabelForge" },
+      { property: "og:title", content: "Print — ROVE LABEL" },
       {
         property: "og:description",
         content: "Print product labels in a couple of clicks from the shop floor.",

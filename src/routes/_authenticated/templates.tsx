@@ -51,7 +51,7 @@ export const Route = createFileRoute("/_authenticated/templates")({
   component: TemplatesPage,
   head: () => ({
     meta: [
-      { title: "Templates — LabelForge" },
+      { title: "Templates — ROVE LABEL" },
       {
         name: "description",
         content:

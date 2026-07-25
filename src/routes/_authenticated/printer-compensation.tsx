@@ -48,13 +48,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/printer-compensation")({
   head: () => ({
     meta: [
-      { title: "Printer Compensation — LabelForge" },
+      { title: "Printer Compensation — ROVE LABEL" },
       {
         name: "description",
         content:
           "Hardware origin compensation for physical printers. Adjusts every label's print position without modifying label design or sheet geometry.",
       },
-      { property: "og:title", content: "Printer Compensation — LabelForge" },
+      { property: "og:title", content: "Printer Compensation — ROVE LABEL" },
       {
         property: "og:description",
         content:

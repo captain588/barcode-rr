@@ -136,7 +136,7 @@ function AuthenticatedLayout() {
   }
 
   const displayName = profileQ.data?.full_name || user.email?.split("@")[0] || "User";
-  const companyName = settingsQ.data?.company_name || "LabelForge";
+  const companyName = settingsQ.data?.company_name || "ROVE LABEL";
   const version = "v1.0.0";
 
   return (
@@ -148,7 +148,7 @@ function AuthenticatedLayout() {
             <ScanBarcode className="h-5 w-5 text-primary-foreground" />
           </div>
           <div className="leading-tight">
-            <div className="text-sm font-semibold">LabelForge</div>
+            <div className="text-sm font-semibold">ROVE LABEL</div>
             <div className="text-[10px] text-muted-foreground">{companyName}</div>
           </div>
         </Link>
@@ -231,7 +231,7 @@ function AuthenticatedLayout() {
           <span>{displayName}</span>
         </div>
         <div className="ml-auto flex items-center gap-4">
-          <span>LabelForge {version}</span>
+          <span>ROVE LABEL {version}</span>
           <span className="tabular-nums">{now.toLocaleTimeString()}</span>
         </div>
       </footer>

@@ -58,9 +58,9 @@ export const Route = createFileRoute("/_authenticated/products")({
   component: ProductsPage,
   head: () => ({
     meta: [
-      { title: "Products — LabelForge" },
+      { title: "Products — ROVE LABEL" },
       { name: "description", content: "Master product catalog for barcode label design and printing." },
-      { property: "og:title", content: "Products — LabelForge" },
+      { property: "og:title", content: "Products — ROVE LABEL" },
       { property: "og:description", content: "Manage the master product catalog for label design and printing." },
     ],
   }),
