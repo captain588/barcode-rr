@@ -6,7 +6,7 @@ export const Route = createFileRoute("/unauthorized")({
   component: UnauthorizedPage,
   head: () => ({
     meta: [
-      { title: "Unauthorized — LabelForge" },
+      { title: "Unauthorized — ROVE LABEL" },
       { name: "description", content: "You don't have permission to view this page." },
     ],
   }),
@@ -19,7 +19,7 @@ function UnauthorizedPage() {
         <ShieldAlert className="mx-auto h-12 w-12 text-destructive" />
         <h1 className="mt-4 text-2xl font-semibold">Unauthorized</h1>
         <p className="mt-2 text-muted-foreground text-sm">
-          You don't have permission to access this area of LabelForge.
+          You don't have permission to access this area of ROVE LABEL.
         </p>
         <div className="mt-6">
           <Button asChild>

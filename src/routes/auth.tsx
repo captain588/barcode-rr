@@ -21,10 +21,10 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
   head: () => ({
     meta: [
-      { title: "Sign in — LabelForge" },
-      { name: "description", content: "Sign in to LabelForge to design and print barcode labels." },
-      { property: "og:title", content: "Sign in — LabelForge" },
-      { property: "og:description", content: "Sign in to LabelForge." },
+      { title: "Sign in — ROVE LABEL" },
+      { name: "description", content: "Sign in to ROVE LABEL to design and print barcode labels." },
+      { property: "og:title", content: "Sign in — ROVE LABEL" },
+      { property: "og:description", content: "Sign in to ROVE LABEL." },
     ],
   }),
 });
@@ -56,7 +56,7 @@ function AuthPage() {
             <ScanBarcode className="h-6 w-6 text-primary-foreground" />
           </div>
           <div className="text-center">
-            <h1 className="text-2xl font-bold text-white tracking-tight">LabelForge</h1>
+            <h1 className="text-2xl font-bold text-white tracking-tight">ROVE LABEL</h1>
             <p className="text-xs text-slate-400">Barcode Label Printing Suite</p>
           </div>
         </div>
@@ -70,7 +70,7 @@ function AuthPage() {
               {tab === "login"
                 ? "Access your factory workspace."
                 : tab === "signup"
-                  ? "Get started with LabelForge in seconds."
+                  ? "Get started with ROVE LABEL in seconds."
                   : "We'll send you a link to reset your password."}
             </CardDescription>
           </CardHeader>
@@ -95,7 +95,7 @@ function AuthPage() {
         </Card>
 
         <p className="text-center text-xs text-slate-500 mt-6">
-          LabelForge v1.0.0 • Production Build
+          ROVE LABEL v1.0.0 • Production Build
         </p>
       </div>
     </div>

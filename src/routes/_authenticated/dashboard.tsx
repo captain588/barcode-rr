@@ -42,13 +42,13 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   component: DashboardPage,
   head: () => ({
     meta: [
-      { title: "Dashboard — LabelForge" },
+      { title: "Dashboard — ROVE LABEL" },
       {
         name: "description",
         content:
-          "Live overview of products, templates, label sheets, printers and print activity for your LabelForge workspace.",
+          "Live overview of products, templates, label sheets, printers and print activity for your ROVE LABEL workspace.",
       },
-      { property: "og:title", content: "Dashboard — LabelForge" },
+      { property: "og:title", content: "Dashboard — ROVE LABEL" },
       {
         property: "og:description",
         content:

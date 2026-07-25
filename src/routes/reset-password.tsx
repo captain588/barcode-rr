@@ -13,8 +13,8 @@ export const Route = createFileRoute("/reset-password")({
   component: ResetPasswordPage,
   head: () => ({
     meta: [
-      { title: "Reset password — LabelForge" },
-      { name: "description", content: "Choose a new password for your LabelForge account." },
+      { title: "Reset password — ROVE LABEL" },
+      { name: "description", content: "Choose a new password for your ROVE LABEL account." },
     ],
   }),
 });

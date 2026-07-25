@@ -5,7 +5,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
   component: SettingsIndex,
   head: () => ({
     meta: [
-      { title: "Settings — LabelForge" },
+      { title: "Settings — ROVE LABEL" },
       { name: "description", content: "Workspace preferences." },
     ],
   }),

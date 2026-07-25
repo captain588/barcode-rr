@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_authenticated/print-alignment")({
   component: PrintAlignmentEditor,
   head: () => ({
     meta: [
-      { title: "Print Alignment — LabelForge" },
+      { title: "Print Alignment — ROVE LABEL" },
       { name: "description", content: "Four-level label alignment: sheet, row, column, and per-label offsets, applied as the final layer before PDF generation." },
     ],
   }),

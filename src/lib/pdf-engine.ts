@@ -243,8 +243,8 @@ export function generateLabelSheetPdf(input: PdfInputs): jsPDF {
   doc.setProperties({
     title: `${template.template_name} — ${productName}`,
     subject: template.template_name,
-    creator: "LabelForge",
-    author: "LabelForge",
+    creator: "ROVE LABEL",
+    author: "ROVE LABEL",
     keywords: `label,${template.template_name},${productName}`,
   });
 
@@ -342,9 +342,9 @@ export function generateCalibrationPdf(sheet: PdfSheet): jsPDF {
     compress: true,
   });
   doc.setProperties({
-    title: "LabelForge — Printer Calibration Sheet",
-    creator: "LabelForge",
-    author: "LabelForge",
+    title: "ROVE LABEL — Printer Calibration Sheet",
+    creator: "ROVE LABEL",
+    author: "ROVE LABEL",
   });
 
   const M = 10; // crosshair inset from edge (mm)
@@ -424,9 +424,9 @@ export function generatePrinterCompensationTestPdf(
     paperW > paperH ? "landscape" : "portrait";
   const doc = new jsPDF({ unit: "mm", format: [paperW, paperH], orientation, compress: true });
   doc.setProperties({
-    title: "LabelForge — Printer Compensation Test Sheet",
-    creator: "LabelForge",
-    author: "LabelForge",
+    title: "ROVE LABEL — Printer Compensation Test Sheet",
+    creator: "ROVE LABEL",
+    author: "ROVE LABEL",
   });
 
   const dx = Number(hardware.xMm) || 0;
