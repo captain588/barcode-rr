@@ -425,7 +425,7 @@ function DesignerPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${t.template_name.replace(/[^\w\-]+/g, "_")}.labelforge.json`;
+    a.download = `${t.template_name.replace(/[^\w\-]+/g, "_")}.rovelabel.json`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Template exported");
