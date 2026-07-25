@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Eye, EyeOff, Loader2, LogIn, ScanBarcode } from "lucide-react";
+import roveLogo from "@/assets/rove-label-logo.png.asset.json";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,8 +53,8 @@ function AuthPage() {
     <div className="min-h-screen w-full bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-center gap-3 mb-6">
-          <div className="h-12 w-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <ScanBarcode className="h-6 w-6 text-primary-foreground" />
+          <div className="h-14 w-14 rounded-xl bg-white/95 border border-white/10 flex items-center justify-center p-1.5 shadow-lg">
+            <img src={roveLogo.url} alt="ROVE LABEL" className="h-full w-full object-contain" />
           </div>
           <div className="text-center">
             <h1 className="text-2xl font-bold text-white tracking-tight">ROVE LABEL</h1>
